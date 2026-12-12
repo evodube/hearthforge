@@ -153,9 +153,10 @@ namespace smithy
 	{
 		g_s = {};
 		// the forge: its fire drawn as the game draws it (flames, glow, the embers on the coals), animated by its own
-		// animation; not its trigger, its heat haze or its soot shell (an untextured shade). Its bellows' bag, the board on
-		// it and the handle move (pieces of their own), and the rope's end runs down to the handle
-		g_s.forge = Piece(kForge, kForgeAt, { "trigger", "warp", "shading", "bellows:6", "l_accessories02:6", "l2_handle", "l2_rope" });
+		// animation; not its trigger, its heat haze, its soot shell (an untextured shade) or its two glow cards (flat, and off
+		// the fire's middle). Its bellows' bag, the board on it and the handle move (pieces of their own), and the rope's end
+		// runs down to the handle
+		g_s.forge = Piece(kForge, kForgeAt, { "trigger", "warp", "shading", "glow", "bellows:6", "l_accessories02:6", "l2_handle", "l2_rope" });
 		if (g_s.forge >= 0) {
 			Scene::LookOf(g_s.forge).gameFx = true;
 		}

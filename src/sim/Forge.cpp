@@ -373,6 +373,94 @@ namespace hf
 			"Even and true, and it rings when you tap it.", "Clean faces, a tight grain: a smith would pay for this.",
 			"Flawless work. The kind of weapon that gets a name." };
 
+		// The work's open rings round the haft (where it was taken out of the eye): the edges only one of its triangles has, welded
+		// by place (a seam splits a point in two), walked into loops. Each one near the haft's line is closed by a fan across it,
+		// faced away from the head's middle, so the head's never hollow.
+		void HeadCaps(const std::vector<float>& pos, std::vector<std::uint32_t>& idx, double hx, double hz, double ymid, double girth)
+		{
+			const std::size_t n = pos.size() / 3;
+			std::unordered_map<std::uint64_t, std::uint32_t> wmap;
+			std::vector<std::uint32_t>                       wid(n), rep;
+			for (std::size_t v = 0; v < n; ++v) {
+				const auto q = [](float f) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(JsRound(f * 1e4)) + (1 << 20)) & 0x1FFFFF; };
+				const std::uint64_t k = q(pos[v * 3]) | (q(pos[v * 3 + 1]) << 21) | (q(pos[v * 3 + 2]) << 42);
+				auto [it, fresh] = wmap.try_emplace(k, static_cast<std::uint32_t>(rep.size()));
+				if (fresh) {
+					rep.push_back(static_cast<std::uint32_t>(v));
+				}
+				wid[v] = it->second;
+			}
+			std::unordered_map<std::uint64_t, int> edges;
+			for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
+				for (int k = 0; k < 3; ++k) {
+					const std::uint32_t a = wid[idx[t + k]], b = wid[idx[t + (k + 1) % 3]];
+					if (a != b) {
+						++edges[(static_cast<std::uint64_t>(std::min(a, b)) << 32) | std::max(a, b)];
+					}
+				}
+			}
+			std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> next;
+			for (const auto& [e, c] : edges) {
+				if (c == 1) {
+					const auto a = static_cast<std::uint32_t>(e >> 32), b = static_cast<std::uint32_t>(e & 0xFFFFFFFF);
+					next[a].push_back(b), next[b].push_back(a);
+				}
+			}
+			std::vector<std::uint32_t> starts;
+			for (const auto& kv : next) {
+				starts.push_back(kv.first);
+			}
+			std::sort(starts.begin(), starts.end());  // (the same caps every time)
+			std::vector<std::uint8_t> seen(rep.size(), 0);
+			const auto at = [&](std::uint32_t w) { return V{ pos[rep[w] * 3], pos[rep[w] * 3 + 1], pos[rep[w] * 3 + 2] }; };
+			for (const auto s0 : starts) {
+				if (seen[s0]) {
+					continue;
+				}
+				std::vector<std::uint32_t> loop{ s0 };
+				seen[s0] = 1;
+				std::uint32_t prev = UINT32_MAX, cur = s0;
+				for (;;) {
+					std::uint32_t nb = UINT32_MAX;
+					for (const auto w : next[cur]) {
+						if (w != prev && !seen[w]) {
+							nb = w;
+							break;
+						}
+					}
+					if (nb == UINT32_MAX) {
+						break;
+					}
+					loop.push_back(nb), seen[nb] = 1, prev = cur, cur = nb;
+				}
+				const auto& back = next[cur];
+				if (loop.size() < 3 || std::find(back.begin(), back.end(), s0) == back.end()) {
+					continue;  // (not a closed ring)
+				}
+				V      c{};
+				double far = 0;
+				for (const auto w : loop) {
+					const V p = at(w);
+					c += p * (1.0 / static_cast<double>(loop.size()));
+					far = std::max(far, std::hypot(p.x - hx, p.z - hz));
+				}
+				if (std::hypot(c.x - hx, c.z - hz) > girth * 1.5 || far > girth * 3) {
+					continue;  // only the eye's: round the haft, no wider than it
+				}
+				V nn{};
+				for (std::size_t i = 0; i < loop.size(); ++i) {
+					const V p = at(loop[i]), q = at(loop[(i + 1) % loop.size()]);
+					nn.x += (p.y - q.y) * (p.z + q.z), nn.y += (p.z - q.z) * (p.x + q.x), nn.z += (p.x - q.x) * (p.y + q.y);
+				}
+				if ((c.x - hx) * nn.x + (c.y - ymid) * nn.y + (c.z - hz) * nn.z < 0) {
+					std::reverse(loop.begin(), loop.end());  // the fan wound to face out
+				}
+				for (std::size_t i = 1; i + 1 < loop.size(); ++i) {
+					idx.insert(idx.end(), { rep[loop[0]], rep[loop[i]], rep[loop[i + 1]] });
+				}
+			}
+		}
+
 		double MedianOf(std::vector<double> a)
 		{
 			if (a.empty()) {
@@ -747,6 +835,8 @@ namespace hf
 					bp.bladeIdx.insert(bp.bladeIdx.end(), { a, b, c });
 				}
 			}
+			bp.capAt = bp.bladeIdx.size();  // (the caps aren't counted in the normals: they're shaded as their rims)
+			HeadCaps(p.pos, bp.bladeIdx, hx, hz, (H0 + H1) / 2, girth);
 			m_bp.push_back(std::move(bp));
 			m_hp.push_back(std::move(hp));
 		}
@@ -1228,7 +1318,7 @@ namespace hf
 				wid[v] = it->second;
 			}
 			const std::size_t n = pos.size() / 3;
-			for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
+			for (std::size_t t = 0; t + 2 < std::min(idx.size(), m_bp[pi].capAt); t += 3) {
 				const auto a = idx[t], b = idx[t + 1], c = idx[t + 2];
 				if (a >= n || b >= n || c >= n) {
 					continue;
@@ -1501,9 +1591,9 @@ namespace hf
 		const V      ray = (f + u * (ny * th)).Normalized();
 		const V      c = m_camPos + ray * (d / std::max(0.2, ray.Dot(f)));
 		Pose         p;
-		// turned slowly to the light, until it's turned by hand: then as it's held (round its middle, all the way)
-		const Q spin = m_turned ? Q{} : AxisAngle(r, std::sin(m_t * 0.4) * 0.22);
-		p.q = AxisAngle(u, m_showYaw) * AxisAngle(r, m_showPitch) * spin * (m_head ? QHead(m_strips[0], u, -r, f) : Basis(u, -r, -f));  // a head: its bit up
+		// turned slowly to the light, back and forth, and as it's turned by hand (round its middle, any way, all the way)
+		const Q spin = AxisAngle(r, std::sin(m_t * 0.4) * 0.22);
+		p.q = m_showQ * spin * (m_head ? QHead(m_strips[0], u, -r, f) : Basis(u, -r, -f));  // a head: its bit up
 		// a head's middle: halfway along the haft, and halfway between its bit and its back
 		const V mid = m_head ? p.q.Rotate(V{ m_hx, (m_yMin + m_yMax) / 2, m_hz } + m_strips[0].R * ((HReach(m_strips[0], 1) - (up - HReach(m_strips[0], 1))) / 2))
 		                     : p.q.Rotate({ m_cx0, (m_yMin + m_y1) / 2, m_zc });
@@ -1630,9 +1720,16 @@ namespace hf
 	}
 	void Forge::Turn(double a_dx, double a_dy)
 	{
-		m_showYaw = std::remainder(m_showYaw + a_dx * 0.008, 2 * kPi);
-		m_showPitch = std::remainder(m_showPitch + a_dy * 0.008, 2 * kPi);
-		m_turned = true;
+		// as a ball under the hand: about the axis across the drag, by how far it went
+		const V      f = (m_camLookShaken - m_camPos).Normalized(), r = f.Cross(kUp).Normalized(), u = r.Cross(f);
+		const V      ax = u * a_dx + r * a_dy;
+		const double d = std::sqrt(ax.Dot(ax));
+		if (d > 0) {
+			Q q = AxisAngle(ax * (1.0 / d), d * 0.008) * m_showQ;
+			const double l = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+			q.w /= l, q.x /= l, q.y /= l, q.z /= l;
+			m_showQ = q;
+		}
 	}
 	void Forge::Look(double a_dx, double a_dy)
 	{
@@ -1727,7 +1824,7 @@ namespace hf
 		const Phase prev = m_phase;
 		m_phase = ph;
 		m_held = false, m_pumping = false, m_lookYaw = m_lookPitch = 0;
-		m_showYaw = m_showPitch = 0, m_turned = false;
+		m_showQ = Q{};
 		if (ph == Phase::Heat) {
 			m_heats++;
 			Sound(m_heats % 2 ? "take1" : "take2", 0.7);

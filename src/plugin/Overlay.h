@@ -15,6 +15,7 @@ namespace Overlay
 		int   button = 0;
 		bool  down = false;
 		bool  onUi = false;  // over an ImGui window when it happened: the lab ignores it
+		bool  onItem = false;  // over a control of one (a button, a slider): the finished piece isn't grabbed there
 	};
 
 	void SetOpen(bool a_open);  // the lab opened or closed

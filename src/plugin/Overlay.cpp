@@ -35,6 +35,7 @@ namespace Overlay
 		std::atomic<bool>  g_open{ false };
 		std::atomic<bool>  g_inputDisabled{ false };
 		std::atomic<bool>  g_uiHover{ false };
+		std::atomic<bool>  g_uiItem{ false };  // over a button or other control of it
 		std::atomic<bool>  g_held[3]{};
 		// a controller: the left stick moves the pointer (the right one finely), A is the left button
 		std::atomic<float> g_stickL[2]{}, g_stickR[2]{};
@@ -122,7 +123,7 @@ namespace Overlay
 						g_held[code] = down;
 						Push({ InputMsg::Kind::MouseButton, g_mx.load(), g_my.load(), static_cast<int>(code), down });
 						std::lock_guard lk(g_inputMtx);
-						g_presses.push_back({ g_mx.load(), g_my.load(), static_cast<int>(code), down, down && g_uiHover.load() });
+						g_presses.push_back({ g_mx.load(), g_my.load(), static_cast<int>(code), down, down && g_uiHover.load(), down && g_uiItem.load() });
 					}
 				} else if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
 					if (code < 256) {
@@ -140,7 +141,7 @@ namespace Overlay
 						g_ltHeld = down;
 						Push({ InputMsg::Kind::MouseButton, g_mx.load(), g_my.load(), 1, down });
 						std::lock_guard lk(g_inputMtx);
-						g_presses.push_back({ g_mx.load(), g_my.load(), 1, down, down && g_uiHover.load() });
+						g_presses.push_back({ g_mx.load(), g_my.load(), 1, down, down && g_uiHover.load(), down && g_uiItem.load() });
 					} else if (code == Pad::kA) {  // held: the treadle (Space)
 						g_keyHeld[0x39] = down;
 					} else if (code == Pad::kRightShoulder) {  // held: water on the stone (W); a tap is Enter too
@@ -154,7 +155,7 @@ namespace Overlay
 						g_padHeld = down;
 						Push({ InputMsg::Kind::MouseButton, g_mx.load(), g_my.load(), 0, down });
 						std::lock_guard lk(g_inputMtx);
-						g_presses.push_back({ g_mx.load(), g_my.load(), 0, down, down && g_uiHover.load() });
+						g_presses.push_back({ g_mx.load(), g_my.load(), 0, down, down && g_uiHover.load(), down && g_uiItem.load() });
 					} else if (down) {
 						// the keyboard's keys: B Esc (stop), Start Enter (done), Y F, X H, Back the sound panel, the pad's
 						// up and down the arrow keys' (up is the view, C, too)
@@ -966,6 +967,7 @@ namespace Overlay
 		ImGui::NewFrame();
 		Smith::DrawUi();
 		g_uiHover = io.WantCaptureMouse;
+		g_uiItem = ImGui::IsAnyItemHovered();
 		ImGui::Render();
 
 		Render3D::Draw(sc, g_dev, g_ctx);  // the lab, under the interface

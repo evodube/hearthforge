@@ -720,8 +720,8 @@ namespace Smith
 					g_lookDrag = pr.down && !pr.onUi;
 					continue;
 				}
-				if (pr.button == 0 && showing) {
-					g_turnDrag = pr.down && !pr.onUi;
+				if (pr.button == 0 && showing) {  // grabbed anywhere but a control, the card too
+					g_turnDrag = pr.down && !pr.onItem;
 					continue;
 				}
 				if (pr.button != 0 || (pr.down && pr.onUi)) {

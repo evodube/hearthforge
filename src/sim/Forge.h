@@ -385,6 +385,7 @@ namespace hf
 			std::vector<std::int8_t>   side;
 			std::vector<std::uint8_t>  bl;
 			std::vector<std::uint32_t> bladeIdx;
+			std::size_t                capAt = SIZE_MAX;  // where a head's eye caps start in bladeIdx
 		};
 		std::vector<BladePart>          m_bp;
 		mutable std::vector<double>     m_yc;
@@ -425,8 +426,7 @@ namespace hf
 		bool   m_haveLastAnvil = false;
 		V      m_strikeAt, m_hamPos, m_flashAt;
 		double m_lookYaw = 0, m_lookPitch = 0;
-		double m_showYaw = 0, m_showPitch = 0;  // the finished blade turned by hand
-		bool   m_turned = false;
+		Q      m_showQ{};  // the finished blade turned by hand
 		std::string m_msg, m_msgC;
 		double m_msgT = 0;
 		double m_cardTop = -1;
