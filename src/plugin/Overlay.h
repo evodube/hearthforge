@@ -43,6 +43,7 @@ namespace Overlay
 	void OnMenuDisplay();     // from the lab menu's turn in the interface's drawing
 	bool GameFocused();       // the game's window in front (not alt-tabbed away)
 	float SecondsSinceDrawn();  // since the lab last drew a frame (counted from its opening)
+	void HideGameCursor(bool a_hide);  // the game's cursor hidden while ours (the preview's ring) works the forge; shown again where ours is
 	bool GameCursorShown();   // the game's own cursor (or a cursor mod's) is up and ours follows it
 	int  SehFilter(EXCEPTION_POINTERS* a_info, const char* a_where);
 	std::string ToUtf8(const std::wstring& a_w);

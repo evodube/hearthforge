@@ -612,7 +612,10 @@ void DrawAll()
 	default:
 		break;
 	}
-	if (g_phase == Phase::Working && !g_confirm) {
+	// while it's worked, the preview's ring (the game's cursor hidden); the cards, the game's own cursor (or ours with a controller)
+	const bool working = g_phase == Phase::Working && !g_confirm;
+	Overlay::HideGameCursor(working);
+	if (working) {
 		Crosshair();
 	} else if (!Overlay::GameCursorShown()) {
 		Ui::Cursor();

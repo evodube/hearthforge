@@ -719,6 +719,35 @@ namespace Overlay
 	}
 
 	bool GameCursorShown() { return g_gameCur.load(); }
+	void HideGameCursor(bool a_hide)
+	{
+		// (hidden, it isn't read: ours takes the mouse itself. The game can show its cursor again: then hidden again)
+		static std::atomic<bool> s_hidden{ false }, s_queued{ false };
+		const bool change = s_hidden.load() != a_hide || (a_hide && g_gameCur.load());
+		if (!change || s_queued.exchange(true)) {
+			return;
+		}
+		s_hidden = a_hide;
+		const float x = g_mx.load(), y = g_my.load(), w = g_screenW.load(), h = g_screenH.load();
+		auto* task = SKSE::GetTaskInterface();
+		auto  apply = [a_hide, x, y, w, h]() {
+			s_queued = false;
+			auto* ui = RE::UI::GetSingleton();
+			auto  m = ui ? ui->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr;
+			if (!m || !m->uiMovie) {
+				return;
+			}
+			if (!a_hide && w > 1.0f && h > 1.0f) {
+				WriteGameCursor(w, h, x, y);
+			}
+			m->uiMovie->SetVisible(!a_hide);
+		};
+		if (task) {
+			task->AddUITask(apply);
+		} else {
+			apply();
+		}
+	}
 
 	float SecondsSinceDrawn()
 	{

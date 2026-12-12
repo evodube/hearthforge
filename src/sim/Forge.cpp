@@ -25,6 +25,7 @@ namespace hf
 		constexpr double kPumpF = 0.45;  // strokes a second while held
 		constexpr double kTongJaw = 0.166;  // the tongs' jaws reach this far from their middle
 		constexpr double kDrawBlows = 2;  // the first pass (the ingot drawn out) takes twice the blows a mark, and its heat lasts as long
+		constexpr double kMaceDrawBlows = 1.4;  // a mace's (it has many flanges)
 
 		struct PassDef
 		{
@@ -297,6 +298,8 @@ namespace hf
 		}
 		// 3. the work's length decides its marks: about one per hand's breadth of finished blade
 		m_S = static_cast<int>(Clamp(JsRound(L / 0.125), 4, 10));
+		// the tongs hold a short stretch of the billet's base (from 2 cm in, their jaws' length on it); the marks run from past that
+		m_jaw = Clamp(0.3 * L * m_Lf, 0.02, 0.046), m_uJ = Clamp((0.02 + m_jaw + 0.02) / (L * m_Lf), 0.06, 0.5);
 		m_draw.assign(m_S, 0.0), m_bevL.assign(m_S, 0.0), m_bevR.assign(m_S, 0.0);
 		m_heat.assign(m_S, 0.05), m_burn.assign(m_S, 0.0);
 		m_warp = 0, m_polish = 0, m_scaleLook = 1, m_dirty = true, m_hs = kHeatScale;
@@ -437,7 +440,7 @@ namespace hf
 	{
 		m_metal = a_metal;
 		m_parts = std::move(a_parts);
-		m_head = true, m_family = a_spec.family;
+		m_head = true, m_family = a_spec.family, m_uJ = 0;
 		if (m_parts.empty()) {
 			return false;
 		}
@@ -890,7 +893,32 @@ namespace hf
 		const auto&   st = m_strips[m.k];
 		const HeadSec s = HeadAt(st, MarkU(m));
 		const double  u = MarkU(m);
-		return OffTongs(IngotAt(HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn), HDraw(st, u)));
+		const V       want = IngotAt(HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn), HDraw(st, u));
+		// on the metal itself: the nearest point of that part's face that's up, as the mesh is now (an axe's bit has holes, a beard
+		// gaps), never in the tongs' jaws
+		const V      g = GripLocal(0.02), upv = st.T * static_cast<double>(top);
+		const double tipY = g.y + TongReach() + 0.012;
+		double       bd = 1e18;
+		V            best = OffTongs(want);
+		for (std::size_t pi = 0; pi < m_hp.size() && pi < m_nowN.size(); ++pi) {
+			const auto& P = m_hp[pi];
+			const auto& a = m_now[pi];
+			const auto& nn = m_nowN[pi];
+			for (std::size_t v = 0; v < P.K.size(); ++v) {
+				if (P.K[v] != m.k || nn.size() < v * 3 + 3 || nn[v * 3] * upv.x + nn[v * 3 + 1] * upv.y + nn[v * 3 + 2] * upv.z < 0.55) {
+					continue;
+				}
+				const V q{ a[v * 3], a[v * 3 + 1], a[v * 3 + 2] };
+				if (q.y < tipY && std::hypot(q.x - g.x, q.z - g.z) < 0.055) {
+					continue;
+				}
+				const double d = (q - want).Length();
+				if (d < bd) {
+					bd = d, best = q;
+				}
+			}
+		}
+		return best;
 	}
 	int Forge::NearestMarkHead(const V& p) const  // a blow off the mark: the part of the head it landed on
 	{
@@ -1004,10 +1032,11 @@ namespace hf
 		const double g = IngotG(d);
 		return g >= 1 ? p : Lerp(ToIngot(p), p, g);
 	}
+	double Forge::TongReach() const { return m_head ? 0.03 : m_jaw; }  // how far past the grip the tongs' jaws reach
 	V Forge::OffTongs(V p) const  // a mark never under the tongs' jaws: on what's within their reach of the haft's line, pushed out past their tips
 	{
 		const V      g = GripLocal(0.02);
-		const double tip = g.y + kTongJaw - (m_head ? 0.1 : 0.15) + 0.03;
+		const double tip = g.y + TongReach() + (m_head ? 0.012 : 0.03);
 		if (p.y < tip && std::hypot(p.x - g.x, p.z - g.z) < 0.055) {
 			p.y = tip;
 		}
@@ -1074,9 +1103,12 @@ namespace hf
 		const int    i0 = std::clamp(i, 0, n - 1), i1 = std::clamp(i + 1, 0, n - 1);
 		return a[i0] + (a[i1] - a[i0]) * t;
 	}
-	double Forge::PY(double u) const { return Clamp(Smp(m_sDraw, u), 0, 1.08); }
-	double Forge::PXs(double u, int s) const { return Clamp(0.5 * Smp(m_sDraw, u) + 0.5 * Smp(s > 0 ? m_sBevR : m_sBevL, u), 0, 1.08); }
-	double Forge::PZ(double u) const { return Clamp(0.5 * Smp(m_sDraw, u) + 0.25 * (Smp(m_sBevR, u) + Smp(m_sBevL, u)), 0, 1.08); }
+	// a blade's cells (its marks) run from past what the tongs hold to the tip; the held part forms with the first
+	double Forge::Cu(double u) const { return m_uJ > 0 ? Clamp((u - m_uJ) / (1 - m_uJ), 0, 1) : u; }
+	double Forge::MarkUB(int i) const { return std::min(m_uJ + (i + 0.5) / m_S * (1 - m_uJ), 0.92); }
+	double Forge::PY(double u) const { return Clamp(Smp(m_sDraw, Cu(u)), 0, 1.08); }
+	double Forge::PXs(double u, int s) const { return Clamp(0.5 * Smp(m_sDraw, Cu(u)) + 0.5 * Smp(s > 0 ? m_sBevR : m_sBevL, Cu(u)), 0, 1.08); }
+	double Forge::PZ(double u) const { return Clamp(0.5 * Smp(m_sDraw, Cu(u)) + 0.25 * (Smp(m_sBevR, Cu(u)) + Smp(m_sBevL, Cu(u))), 0, 1.08); }
 	const std::vector<double>& Forge::LenTable() const
 	{
 		// how far along the bar each point sits: the drawn length of every section before it, added up
@@ -1331,7 +1363,7 @@ namespace hf
 		}
 		m_active = cand[std::min<std::size_t>(cand.size() - 1, static_cast<std::size_t>(Rnd() * cand.size()))];
 		m_jit = Rnd(-1, 1);
-		const double y = YAt(std::min((m_active + 0.5) / m_S, 0.9));
+		const double y = YAt(MarkUB(m_active));
 		if (!m_haveAnchorY || std::abs(y - m_anchorY) > 0.16) {  // shift the work along the anvil only when it must
 			m_anchorY = y + Rnd(-0.09, 0.09);
 			m_haveAnchorY = true;
@@ -1352,7 +1384,7 @@ namespace hf
 		if (m_head) {
 			return HeadMark(i, m_flipped ? -1 : 1, m_jit);
 		}
-		const double u = std::min((i + 0.5) / m_S, 0.9);
+		const double u = MarkUB(i);
 		const int    s = kBladePasses[std::clamp(pass, 0, 2)].side;
 		// the edge being bevelled always lies towards the smith: turned over, the other edge does
 		const double j = m_jit, hw = std::min(HwAt(u, 1), HwAt(u, -1));
@@ -1528,7 +1560,7 @@ namespace hf
 		Pose    r;
 		r.q = FromUnit({ 0, 0, 1 }, -along);
 		r.s = m_pose.s;
-		r.p = g + along * ((m_head ? 0.1 : 0.15) * r.s);  // a blade's held by its tang (the jaws' tips just past the grip), a head well round its eye
+		r.p = g + along * ((kTongJaw - TongReach()) * r.s);  // their jaws on a short stretch of the work: a blade's base, a head's eye
 		return r;
 	}
 	Pose Forge::hammerPose() const
@@ -1801,7 +1833,7 @@ namespace hf
 			if (m_heat[i] > 0.88) {
 				m_burn[i] += (m_heat[i] - 0.88) * dt * 2.2;
 				if (Rnd() < dt * 30 * (m_heat[i] - 0.86)) {
-					const V p = m_head ? HeadMark(i, 1, 0) : V{ CxAt(u), YAt(u), m_zc };
+					const V p = m_head ? HeadMark(i, 1, 0) : V{ CxAt(MarkUB(i)), YAt(MarkUB(i)), m_zc };
 					Burst(m_pose.Apply(p), 2, 1.4, { 3.2, 2.8, 2.2 }, 1.6, 0.5);
 				}
 			}
@@ -1944,7 +1976,8 @@ namespace hf
 			return;
 		}
 		static constexpr double kBase[4] = { 0.5, 0.36, 0.18, 0.12 };
-		const double base = kBase[q] / (m_pass == 0 ? kDrawBlows : 1) * (m_pass > 0 && m_head && m_family == HeadSpec::Family::Mace ? 2 : 1), lo = m_metal.lo;  // (a mace's flanges trued in half the blows)
+		const bool   mace = m_head && m_family == HeadSpec::Family::Mace;
+		const double base = kBase[q] / (m_pass == 0 ? (mace ? kMaceDrawBlows : kDrawBlows) : 1) * (m_pass > 0 && mace ? 2 : 1), lo = m_metal.lo;  // (a mace's flanges drawn and trued in fewer blows)
 		const int    bi = CurMark();
 		auto&        arr = PassArr(m_pass);
 		double       h, hf;
@@ -1962,7 +1995,7 @@ namespace hf
 				}
 			}
 		} else {
-			const double u = UFromY(local.y);
+			const double u = Cu(UFromY(local.y));
 			const int    i = static_cast<int>(Clamp(std::floor(u * m_S), 0, m_S - 1));
 			h = Smp(m_heat, u), hf = h >= lo ? 1 : h >= 0.45 ? 0.5 : 0;
 			const double amt = base * f * hf, at = q == 3 || bi < 0 ? u : (bi + 0.5) / m_S;

@@ -322,6 +322,9 @@ namespace hf
 		double  IngotG(double d) const;
 		V       GripLocal(double dy) const;
 		V       OffTongs(V p) const;
+		double  TongReach() const;
+		double  Cu(double u) const;      // a blade's cell (0..1) at u
+		double  MarkUB(int i) const;     // where a blade's mark i is (u)
 		void    MorphHead();
 		void    HeadTables();
 		double  SegSmp(const std::vector<double>& a, const Strip& st, double u) const;
@@ -364,7 +367,7 @@ namespace hf
 		double                          m_y0 = 0, m_y1 = 1, m_zc = 0, m_cx0 = 0, m_yMin = 0;
 		// blade
 		static constexpr int            kNS = 32, kYN = 96;
-		double                          m_L = 1, m_Wb = 0.01, m_Tb = 0.01, m_Lf = 0.5;
+		double                          m_L = 1, m_Wb = 0.01, m_Tb = 0.01, m_Lf = 0.5, m_jaw = 0.03, m_uJ = 0;
 		std::vector<double>             m_cx, m_hwL, m_hwR, m_ht;
 		std::vector<double>             m_draw, m_bevL, m_bevR;  // bev -1 and +1
 		std::vector<double>             m_sDraw, m_sBevL, m_sBevR;  // as shown: following those slowly

@@ -256,6 +256,7 @@ namespace Smith
 			g_steam.clear();
 			g_confirm = false;
 			P = {};
+			Overlay::HideGameCursor(false);
 			ShowCrafting(true);
 		}
 
