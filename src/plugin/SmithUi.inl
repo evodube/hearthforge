@@ -5,7 +5,7 @@
 // hint and the three bars along the bottom, the keys bottom right, the live mark's ring, the pointer; the cards (Quick or
 // by hand, abandon, the result). Included inside Smith.cpp's anonymous namespace.
 
-float g_cardTop = -1.0f;  // the result card's top (pixels): the piece is shown above it
+float g_cardTop = -1.0f;  // the result card's top (pixels): the blade is shown above it
 
 // a black band that fades at its ends, hairlines above and below that fade too (the preview's .band)
 void Band(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b)
@@ -331,8 +331,8 @@ void Ornament(ImDrawList* a_dl, float a_cx, float a_y, float a_w)
 	a_dl->AddQuad(ImVec2(a_cx, a_y - r), ImVec2(a_cx + r, a_y), ImVec2(a_cx, a_y + r), ImVec2(a_cx - r, a_y), kInkC, (std::max)(1.0f, g_ui));
 }
 
-std::string StatName() { return Tr(g_job.armor ? "Armor" : "Damage"); }
-std::string StatText(double a_v) { return g_job.armor ? fmt::format("{:.0f}", a_v) : fmt::format("{:.0f}", a_v); }
+std::string StatName() { return Tr("Damage"); }
+std::string StatText(double a_v) { return fmt::format("{:.0f}", a_v); }
 
 // ---- Quick or by hand (the preview's opening card)
 void AskCard(float W, float H)
@@ -357,7 +357,7 @@ void AskCard(float W, float H)
 	y += F.g18->FontSize * 1.45f + S(10);
 	const auto& c = Config::Get();
 	RichC(dl, F.g16, W * 0.5f, y, IM_COL32(235, 229, 214, 204), IM_COL32(255, 255, 255, 255),
-		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", Tr(g_job.armor ? "piece" : "blade"), c.fine,
+		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", Tr("blade"), c.fine,
 			c.superb, c.masterwork, c.crude),
 		false);
 	y += F.g16->FontSize * 1.45f + S(18);
@@ -386,7 +386,7 @@ void ConfirmBox(float W, float H)
 	ImGui::End();
 }
 
-// ---- the result card (the preview's #res): low on the screen, the piece held up above it
+// ---- the result card (the preview's #res): low on the screen, the blade held up above it
 void ResultCard(float W, float H)
 {
 	const auto&  c = g_work->card();
@@ -450,10 +450,9 @@ void ResultCard(float W, float H)
 	RichC(dl, F.g19, W * 0.5f, y, Alpha(kInkC, a), Alpha(kInkC, a), Tr(c.verdict), false);
 	y += F.g19->FontSize * 1.45f + S(10);
 	{  // the stats: two columns of bars
-		static const ImU32 kCols[6] = { kInkC, kLegend, IM_COL32(143, 195, 255, 255), kOk, kEmber, kInkC };
 		const float        cw = (std::min)(S(240), (W * 0.9f - S(30)) * 0.5f), gx = W * 0.5f - (cw * 2 + S(30)) * 0.5f;
 		for (int i = 0; i < rows; ++i) {
-			const ImU32 col = g_job.armor ? kCols[i % 6] : (i == 0 ? kLegend : i == 1 ? kOk : i == 2 ? kEmber : i == 4 ? IM_COL32(143, 195, 255, 255) : kInkC);
+			const ImU32 col = i == 0 ? kLegend : i == 1 ? kOk : i == 2 ? kEmber : i == 4 ? IM_COL32(143, 195, 255, 255) : kInkC;
 			Bar(dl, gx + (i % 2) * (cw + S(30)), y + (i / 2) * rowH, cw, Tr(c.rows[i].first), c.rows[i].second * a, col, a);
 		}
 		y += rowH * ((rows + 1) / 2) + S(12) - S(8);

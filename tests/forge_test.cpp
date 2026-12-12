@@ -1,7 +1,7 @@
 // Hearthforge - the forging's rules played by script: a smith who heats to the working heat, strikes every mark true
 // when the hammer is up, quenches at cherry red and draws it out as the hissing dies, and one who doesn't.
 // g++ -std=c++20 -O2 -Isrc/sim tests/forge_test.cpp src/sim/Forge.cpp -o forge_test && ./forge_test [meshes...]
-// (each mesh a text file: "blade y0 y1 zc" or "armor slot", then the parts: count, then each "nv ni hasNormals" and its
+// (each mesh a text file: "blade y0 y1 zc", then the parts: count, then each "nv ni hasNormals" and its
 // positions, normals and indices)
 #include "Forge.h"
 
@@ -39,36 +39,6 @@ namespace
 			const std::uint32_t quads[4][4] = { { a + 0, a + 2, b + 2, b + 0 }, { a + 1, b + 1, b + 3, a + 3 }, { a + 0, b + 0, b + 1, a + 1 }, { a + 2, a + 3, b + 3, b + 2 } };
 			for (const auto& q : quads) {
 				p.idx.insert(p.idx.end(), { q[0], q[1], q[2], q[0], q[2], q[3] });
-			}
-		}
-		return { p };
-	}
-
-	// a plate: a curved sheet 40 x 50 cm, bulging up 8 cm, a little thickness
-	std::vector<Part> SyntheticPlate()
-	{
-		Part      p;
-		const int nx = 16, ny = 20;
-		for (int s = 0; s < 2; ++s) {
-			for (int j = 0; j <= ny; ++j) {
-				for (int i = 0; i <= nx; ++i) {
-					const double x = -0.2 + 0.4 * i / nx, z = -0.25 + 0.5 * j / ny, y = 0.08 * (1 - (x * x) / 0.04) - s * 0.004;
-					p.pos.insert(p.pos.end(), { static_cast<float>(x), static_cast<float>(y), static_cast<float>(z) });
-					p.nrm.insert(p.nrm.end(), { 0.0f, s ? -1.0f : 1.0f, 0.0f });
-				}
-			}
-		}
-		const std::uint32_t L = (nx + 1) * (ny + 1);
-		for (std::uint32_t s = 0; s < 2; ++s) {
-			for (int j = 0; j < ny; ++j) {
-				for (int i = 0; i < nx; ++i) {
-					const std::uint32_t a = s * L + j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
-					if (s == 0) {
-						p.idx.insert(p.idx.end(), { a, c, b, b, c, d });
-					} else {
-						p.idx.insert(p.idx.end(), { a, b, c, b, d, c });
-					}
-				}
 			}
 		}
 		return { p };
@@ -183,14 +153,14 @@ namespace
 		return w.card();
 	}
 
-	void Run(const char* a_name, bool a_armor, std::vector<Part> a_parts, double y0, double y1, double zc, int slot)
+	void Run(const char* a_name, std::vector<Part> a_parts, double y0, double y1, double zc)
 	{
 		std::printf("%s\n", a_name);
 		for (int good = 1; good >= 0; --good) {
 			Forge w;
 			Metal steel;
 			steel.name = "steel";
-			const bool built = a_armor ? w.BuildArmor(a_parts, slot, steel) : w.BuildBlade(a_parts, y0, y1, zc, steel);
+			const bool built = w.BuildBlade(a_parts, y0, y1, zc, steel);
 			Check(built, "built");
 			if (!built) {
 				return;
@@ -215,12 +185,12 @@ namespace
 			}
 			// the reveal is the item itself, as it came
 			double err = 0;
-			for (std::size_t pi = 0; pi < w.parts().size() && !a_armor; ++pi) {
+			for (std::size_t pi = 0; pi < w.parts().size(); ++pi) {
 				for (std::size_t v = 0; v < w.parts()[pi].pos.size(); ++v) {
 					err = std::max(err, static_cast<double>(std::abs(w.now()[pi][v] - w.parts()[pi].pos[v])));
 				}
 			}
-			if (!a_armor && w.phase() == Phase::Result) {
+			if (w.phase() == Phase::Result) {
 				Check(err < 1e-4, "finished, the blade is the game's own mesh again");
 			}
 		}
@@ -229,8 +199,7 @@ namespace
 
 int main(int argc, char** argv)
 {
-	Run("synthetic blade", false, SyntheticBlade(), 0.0, 0.8, 0.0, 0);
-	Run("synthetic plate", true, SyntheticPlate(), 0, 0, 0, 32);
+	Run("synthetic blade", SyntheticBlade(), 0.0, 0.8, 0.0);
 	for (int i = 1; i < argc; ++i) {
 		std::string       kind;
 		double            a[3]{};
@@ -239,7 +208,10 @@ int main(int argc, char** argv)
 			std::printf("%s: can't read\n", argv[i]);
 			continue;
 		}
-		Run(argv[i], kind == "armor", std::move(parts), a[0], a[1], a[2], static_cast<int>(a[0]));
+		if (kind != "blade") {
+			continue;  // (melee weapons only)
+		}
+		Run(argv[i], std::move(parts), a[0], a[1], a[2]);
 	}
 	std::printf(g_fail ? "%d FAILED\n" : "all passed\n", g_fail);
 	return g_fail ? 1 : 0;

@@ -88,7 +88,6 @@ namespace Config
 		put("General", "Enabled", b(v.enabled));
 		put("General", "Ask", b(v.ask));
 		put("General", "Weapons", b(v.weapons));
-		put("General", "Armor", b(v.armor));
 		put("Rewards", "Crude", f(v.crude));
 		put("Rewards", "Fine", f(v.fine));
 		put("Rewards", "Superb", f(v.superb));
@@ -131,7 +130,6 @@ namespace Config
 		v.enabled = Bool("General", "Enabled", v.enabled);
 		v.ask = Bool("General", "Ask", v.ask);
 		v.weapons = Bool("General", "Weapons", v.weapons);
-		v.armor = Bool("General", "Armor", v.armor);
 		v.crude = std::clamp(Float("Rewards", "Crude", v.crude), -50.0f, 0.0f);
 		v.fine = std::clamp(Float("Rewards", "Fine", v.fine), 0.0f, 100.0f);
 		v.superb = std::clamp(Float("Rewards", "Superb", v.superb), 0.0f, 100.0f);
@@ -197,7 +195,7 @@ namespace Config
 				spdlog::warn("[Metals] {}: couldn't read \"{}\"", key, val);
 			}
 		}
-		spdlog::info("Settings: {}, ask {}, weapons {}, armor {}; {} metals ({} from the INI); rewards {:.0f}/{:.0f}/{:.0f}/{:.0f}%", v.enabled ? "on" : "off (the game's own forge)", v.ask,
-			v.weapons, v.armor, v.metals.size(), added, v.crude, v.fine, v.superb, v.masterwork);
+		spdlog::info("Settings: {}, ask {}, weapons {}; {} metals ({} from the INI); rewards {:.0f}/{:.0f}/{:.0f}/{:.0f}%", v.enabled ? "on" : "off (the game's own forge)", v.ask,
+			v.weapons, v.metals.size(), added, v.crude, v.fine, v.superb, v.masterwork);
 	}
 }

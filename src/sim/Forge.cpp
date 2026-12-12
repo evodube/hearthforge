@@ -31,7 +31,6 @@ namespace hf
 			int         side;
 		};
 		const PassDef kBladePasses[3] = { { "draw", "Draw it out", 0 }, { "bev", "Bevel the edge", 1 }, { "bev", "Turn it over: bevel the other edge", -1 } };
-		const PassDef kArmorPasses[3] = { { "flat", "Draw out the ingot", 0 }, { "raise", "Raise it", 0 }, { "plan", "Planish it smooth", 0 } };
 
 		constexpr double kScore[4] = { 1, 0.8, 0.45, 0.1 };
 		const char*      kHitName[4] = { "True", "Good", "Glancing", "Off the mark" };
@@ -39,72 +38,6 @@ namespace hf
 		const char* kVerdict[5] = { "Cold-shut and lumpy. It will hold together, mostly.", "An honest blade, as any smith would make it.",
 			"True along its length, and it rings when you tap it.", "Clean bevels, a tight grain: a smith would pay for this.",
 			"Flawless work. The kind of blade that gets a name." };
-		const char* kVerdictA[5] = { "Dented and gapping. It will turn a blow, mostly.", "Honest plate, as any smith would make it.",
-			"Smooth and true, every curve where it should be.", "Clean lines and an even skin: a smith would pay for this.",
-			"Flawless plate. The kind of armor that gets a name." };
-
-		// a symmetric 3x3's eigenvectors, smallest eigenvalue first (Jacobi, as the preview's)
-		std::array<V, 3> Eig3(const double (&a0)[9])
-		{
-			double a[9], v[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-			std::copy(a0, a0 + 9, a);
-			const int pq[3][2] = { { 0, 1 }, { 0, 2 }, { 1, 2 } };
-			for (int sweep = 0; sweep < 30; ++sweep) {
-				for (const auto& e : pq) {
-					const int    p = e[0], q = e[1];
-					const double apq = a[p * 3 + q];
-					if (std::abs(apq) < 1e-14) {
-						continue;
-					}
-					const double th = 0.5 * std::atan2(2 * apq, a[q * 3 + q] - a[p * 3 + p]), c = std::cos(th), s = std::sin(th);
-					for (int k = 0; k < 3; ++k) {
-						const double kp = a[k * 3 + p], kq = a[k * 3 + q];
-						a[k * 3 + p] = c * kp - s * kq;
-						a[k * 3 + q] = s * kp + c * kq;
-					}
-					for (int k = 0; k < 3; ++k) {
-						const double pk = a[p * 3 + k], qk = a[q * 3 + k];
-						a[p * 3 + k] = c * pk - s * qk;
-						a[q * 3 + k] = s * pk + c * qk;
-					}
-					for (int k = 0; k < 3; ++k) {
-						const double kp = v[k * 3 + p], kq = v[k * 3 + q];
-						v[k * 3 + p] = c * kp - s * kq;
-						v[k * 3 + q] = s * kp + c * kq;
-					}
-				}
-			}
-			std::array<std::pair<double, V>, 3> e;
-			for (int i = 0; i < 3; ++i) {
-				e[i] = { a[i * 3 + i], V{ v[i], v[3 + i], v[6 + i] }.Normalized() };
-			}
-			std::sort(e.begin(), e.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-			return { e[0].second, e[1].second, e[2].second };
-		}
-		struct Pca
-		{
-			V                mean;
-			std::array<V, 3> axes;  // smallest first
-		};
-		Pca PcaOf(const std::vector<V>& pts)
-		{
-			Pca r;
-			for (const auto& p : pts) {
-				r.mean += p;
-			}
-			r.mean = r.mean * (1.0 / std::max<std::size_t>(1, pts.size()));
-			double c[9]{};
-			for (const auto& p : pts) {
-				const double d[3] = { p.x - r.mean.x, p.y - r.mean.y, p.z - r.mean.z };
-				for (int i = 0; i < 3; ++i) {
-					for (int j = 0; j < 3; ++j) {
-						c[i * 3 + j] += d[i] * d[j];
-					}
-				}
-			}
-			r.axes = Eig3(c);
-			return r;
-		}
 
 		// a ray and a triangle, both sides (three's Ray.intersectTriangle, no culling): the distance along it, or -1
 		double RayTri(const V& o, const V& d, const V& a, const V& b, const V& c)
@@ -239,21 +172,6 @@ namespace hf
 			{ "DLC1WeapMaterialDragonbone", { "dragonbone", 0.72, 0.88, 0.75, 0.75 } },
 			{ "DLC2WeaponMaterialNordic", { "steel and ebony", 0.64, 0.84, 0.90, 0.90 } },
 			{ "DLC2WeaponMaterialStalhrim", { "stalhrim", 0.66, 0.80, 1.05, 1.25 } },
-			{ "ArmorMaterialIron", { "iron", 0.56, 0.82, 1.10, 1.05 } },
-			{ "ArmorMaterialIronBanded", { "iron", 0.56, 0.82, 1.10, 1.05 } },
-			{ "ArmorMaterialSteel", { "steel", 0.60, 0.82, 1.00, 1.00 } },
-			{ "ArmorMaterialSteelPlate", { "steel", 0.62, 0.84, 0.95, 0.95 } },
-			{ "ArmorMaterialImperialHeavy", { "steel", 0.60, 0.82, 1.00, 1.00 } },
-			{ "ArmorMaterialDwarven", { "dwarven metal", 0.62, 0.80, 0.95, 1.00 } },
-			{ "ArmorMaterialElven", { "moonstone", 0.64, 0.80, 1.05, 1.15 } },
-			{ "ArmorMaterialElvenGilded", { "moonstone", 0.64, 0.80, 1.05, 1.15 } },
-			{ "ArmorMaterialOrcish", { "orichalcum", 0.62, 0.82, 0.95, 0.95 } },
-			{ "ArmorMaterialGlass", { "malachite", 0.66, 0.80, 1.05, 1.20 } },
-			{ "ArmorMaterialEbony", { "ebony", 0.70, 0.86, 0.80, 0.80 } },
-			{ "ArmorMaterialDaedric", { "daedric ebony", 0.72, 0.88, 0.75, 0.75 } },
-			{ "DLC1ArmorMaterialDragonplate", { "dragonbone", 0.72, 0.88, 0.75, 0.75 } },
-			{ "DLC2ArmorMaterialNordicHeavy", { "steel and ebony", 0.64, 0.84, 0.90, 0.90 } },
-			{ "DLC2ArmorMaterialStalhrimHeavy", { "stalhrim", 0.66, 0.80, 1.05, 1.25 } },
 		};
 		return k;
 	}
@@ -268,7 +186,6 @@ namespace hf
 
 	bool Forge::BuildBlade(std::vector<Part> a_parts, double a_y0, double a_y1, double a_zc, const Metal& a_metal)
 	{
-		m_armor = false;
 		m_metal = a_metal;
 		m_parts = std::move(a_parts);
 		const double y0 = a_y0, y1 = a_y1, L = y1 - y0, zc = a_zc;
@@ -388,300 +305,13 @@ namespace hf
 			m_now[i] = m_parts[i].pos;
 		}
 		m_phase = Phase::Ask;
-		m_pass = 0, m_flipped = false, m_active = -1, m_haveAnchorY = false, m_haveAnchorA = false, m_between = false, m_returnAt = 0, m_finishAt = 0;
-		m_heats = 0, m_fire = 0, m_blows = 0, m_blowScore = 0, m_cold = 0, m_offHits = 0, m_forQuench = false, m_leaving = false, m_slide = kSlideRest;
-		Morph();
-		PlaceWork(0, true);
-		CamFor(Phase::Ask, m_camPos, m_camLook);
-		m_camLookShaken = m_camLook;
-		return !m_bp.empty();
-	}
-
-	bool Forge::BuildArmor(std::vector<Part> a_parts, int a_slot, const Metal& a_metal)
-	{
-		m_armor = true;
-		m_metal = a_metal;
-		m_slot = a_slot;
-		m_parts = std::move(a_parts);
-		if (m_parts.empty()) {
-			return false;
-		}
-		std::vector<V> all;
-		for (const auto& p : m_parts) {
-			for (std::size_t v = 0; v < p.Count(); ++v) {
-				all.push_back({ p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2] });
-			}
-		}
-		if (all.size() < 8) {
-			return false;
-		}
-		// 1. the mesh's open edges (welded through its UV seams), and the loops they make: rims, openings
-		std::unordered_map<std::uint64_t, int>                weld;
-		std::vector<std::pair<int, int>>                      first;
-		std::unordered_map<std::uint64_t, int>                edges;
-		auto wid = [&](int pi, std::uint32_t v) {
-			const auto& p = m_parts[pi].pos;
-			const auto  q = [](float f) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(JsRound(f * 1000.0)) + (1 << 20)) & 0x1FFFFF; };
-			const std::uint64_t k = q(p[v * 3]) | (q(p[v * 3 + 1]) << 21) | (q(p[v * 3 + 2]) << 42);
-			auto it = weld.find(k);
-			if (it != weld.end()) {
-				return it->second;
-			}
-			const int id = static_cast<int>(first.size());
-			weld.emplace(k, id);
-			first.push_back({ pi, static_cast<int>(v) });
-			return id;
-		};
-		for (int pi = 0; pi < static_cast<int>(m_parts.size()); ++pi) {
-			const auto& idx = m_parts[pi].idx;
-			for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
-				for (int e = 0; e < 3; ++e) {
-					const int a = wid(pi, idx[t + e]), b = wid(pi, idx[t + (e + 1) % 3]);
-					if (a == b) {
-						continue;
-					}
-					const std::uint64_t k = a < b ? static_cast<std::uint64_t>(a) * 1000000ull + b : static_cast<std::uint64_t>(b) * 1000000ull + a;
-					edges[k]++;
-				}
-			}
-		}
-		std::unordered_map<int, int> par;
-		auto find = [&](int x) {
-			while (par[x] != x) {
-				par[x] = par[par[x]];
-				x = par[x];
-			}
-			return x;
-		};
-		std::vector<int> bverts;
-		for (const auto& [k, n] : edges) {
-			if (n != 1) {
-				continue;
-			}
-			const int a = static_cast<int>(k / 1000000ull), b = static_cast<int>(k % 1000000ull);
-			for (int x : { a, b }) {
-				if (!par.count(x)) {
-					par[x] = x;
-					bverts.push_back(x);
-				}
-			}
-			par[find(a)] = find(b);
-		}
-		std::unordered_map<int, std::vector<V>> loops;
-		for (int id : bverts) {
-			const auto [pi, v] = first[id];
-			const auto& p = m_parts[pi].pos;
-			loops[find(id)].push_back({ p[v * 3], p[v * 3 + 1], p[v * 3 + 2] });
-		}
-		std::vector<std::vector<V>> loopList;
-		for (auto& [r, l] : loops) {
-			loopList.push_back(std::move(l));
-		}
-		std::sort(loopList.begin(), loopList.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
-		m_loops = static_cast<int>(loopList.size());
-		const std::vector<V> big = loopList.empty() ? std::vector<V>{} : loopList[0];
-		// 2. the work's own axes: z the thin way (up on the anvil), y its length, x across
-		const Pca pc = PcaOf(all);
-		const V   mean = pc.mean;
-		V         Z, Yv;
-		bool      haveY = false;
-		if (a_slot == 30 && big.size() > 12) {  // a helmet: away from its rim
-			const Pca rim = PcaOf(big);
-			Z = rim.axes[0];
-			if ((mean - rim.mean).Dot(Z) < 0) {
-				Z = -Z;
-			}
-		} else if (a_slot == 30) {
-			Z = { 0, 1, 0 };  // a closed helmet: crown up, as a ground object rests
-		} else {  // the side it bulges to faces up
-			Z = pc.axes[0];
-			double lo = 1e9, hi = -1e9;
-			for (const auto& p : all) {
-				const double d = (p - mean).Dot(Z);
-				lo = std::min(lo, d), hi = std::max(hi, d);
-			}
-			if (hi < -lo) {
-				Z = -Z;
-			}
-		}
-		auto inPlane = [&](const V& v) { return v - Z * v.Dot(Z); };
-		if (a_slot == 32 && big.size() > 8) {  // body armor: from its widest opening (the waist) towards the neck
-			const V wc = PcaOf(big).mean, up = inPlane(mean - wc);
-			if (up.Length() > 0.02) {
-				Yv = up.Normalized(), haveY = true;
-			}
-		}
-		if (!haveY) {
-			Yv = inPlane(pc.axes[2]);
-			if (Yv.Length() < 1e-3) {
-				Yv = inPlane(pc.axes[1]);
-			}
-			Yv = Yv.Normalized();
-		}
-		const V X = Yv.Cross(Z).Normalized();
-		m_R = M3::Rows(X, Yv, Z);
-		// the middle of its extent in those axes
-		double lo3[3] = { 1e9, 1e9, 1e9 }, hi3[3] = { -1e9, -1e9, -1e9 };
-		for (const auto& p : all) {
-			const V      t = m_R * p;
-			const double a[3] = { t.x, t.y, t.z };
-			for (int i = 0; i < 3; ++i) {
-				lo3[i] = std::min(lo3[i], a[i]), hi3[i] = std::max(hi3[i], a[i]);
-			}
-		}
-		m_C = { (lo3[0] + hi3[0]) / 2, (lo3[1] + hi3[1]) / 2, (lo3[2] + hi3[2]) / 2 };
-		const double Lx = hi3[0] - lo3[0], Ly = hi3[1] - lo3[1], xl = lo3[0] - m_C.x, yl = lo3[1] - m_C.y, zr = std::max(0.01, (hi3[2] - lo3[2]) / 2);
-		constexpr double T = 0.006;  // half the sheet's thickness
-		const int Rx = static_cast<int>(Clamp(JsRound(Lx / 0.14), 2, 3)), Ry = static_cast<int>(Clamp(JsRound(Ly / 0.14), 3, 4)), S = Rx * Ry;  // a mark about a hand's breadth apart
-		auto cellIdx = [&](int a, int b) { return static_cast<std::int16_t>(std::clamp(b, 0, Ry - 1) * Rx + std::clamp(a, 0, Rx - 1)); };
-		m_reps.assign(S, {});
-		m_ap.clear();
-		for (int pi = 0; pi < static_cast<int>(m_parts.size()); ++pi) {
-			const auto&       pt = m_parts[pi];
-			const std::size_t n = pt.Count();
-			const bool        hasN = pt.nrm.size() == pt.pos.size();
-			ArmorPart         ap;
-			ap.orig.resize(n * 3), ap.sheet.resize(n * 3), ap.CI.resize(n * 4), ap.CW.resize(n * 4), ap.dent.resize(n);
-			if (hasN) {
-				ap.nrm0.resize(n * 3);
-			}
-			for (std::size_t v = 0; v < n; ++v) {
-				const V o = m_R * V{ pt.pos[v * 3], pt.pos[v * 3 + 1], pt.pos[v * 3 + 2] } - m_C;
-				ap.orig[v * 3] = static_cast<float>(o.x), ap.orig[v * 3 + 1] = static_cast<float>(o.y), ap.orig[v * 3 + 2] = static_cast<float>(o.z);
-				V nr{ 0, 0, 1 };
-				if (hasN) {
-					nr = m_R * V{ pt.nrm[v * 3], pt.nrm[v * 3 + 1], pt.nrm[v * 3 + 2] };
-					ap.nrm0[v * 3] = static_cast<float>(nr.x), ap.nrm0[v * 3 + 1] = static_cast<float>(nr.y), ap.nrm0[v * 3 + 2] = static_cast<float>(nr.z);
-				}
-				const double x = o.x, y = o.y, z = o.z, tz = Clamp(z / zr, -1, 1), spread = 1 + 0.22 * std::abs(tz);
-				ap.sheet[v * 3] = static_cast<float>(x * spread), ap.sheet[v * 3 + 1] = static_cast<float>(y * spread), ap.sheet[v * 3 + 2] = static_cast<float>(tz * T);
-				const double fx = Clamp((x - xl) / Lx, 0, 1) * Rx - 0.5, fy = Clamp((y - yl) / Ly, 0, 1) * Ry - 0.5;
-				const int    ix = static_cast<int>(std::floor(fx)), iy = static_cast<int>(std::floor(fy));
-				const double tx = fx - ix, ty = fy - iy;
-				ap.CI[v * 4] = cellIdx(ix, iy), ap.CI[v * 4 + 1] = cellIdx(ix + 1, iy), ap.CI[v * 4 + 2] = cellIdx(ix, iy + 1), ap.CI[v * 4 + 3] = cellIdx(ix + 1, iy + 1);
-				ap.CW[v * 4] = static_cast<float>((1 - tx) * (1 - ty)), ap.CW[v * 4 + 1] = static_cast<float>(tx * (1 - ty)), ap.CW[v * 4 + 2] = static_cast<float>((1 - tx) * ty),
-				ap.CW[v * 4 + 3] = static_cast<float>(tx * ty);
-				ap.dent[v] = static_cast<float>(std::sin(x * 173.1 + y * 91.7) * std::sin(y * 157.3 - x * 63.9));  // the hammer's dents: a fixed pattern over the plate
-				if (!hasN || nr.z > 0.2) {  // facing up first, then highest
-					m_reps[cellIdx(static_cast<int>(JsRound(fx)), static_cast<int>(JsRound(fy)))].push_back({ static_cast<double>(pi), static_cast<double>(v), z + (hasN && nr.z > 0.8 ? 1 : 0) });
-				}
-			}
-			m_ap.push_back(std::move(ap));
-		}
-		// nothing of the finished piece may lie over a mark: it has to be there to be struck
-		struct Tri
-		{
-			V      a, b, c;
-			double bb[5];
-		};
-		std::vector<Tri> tris;
-		for (int pi = 0; pi < static_cast<int>(m_parts.size()); ++pi) {
-			const auto& idx = m_parts[pi].idx;
-			const auto& o = m_ap[pi].orig;
-			for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
-				Tri tr;
-				const auto P = [&](std::uint32_t v) { return V{ o[v * 3], o[v * 3 + 1], o[v * 3 + 2] }; };
-				tr.a = P(idx[t]), tr.b = P(idx[t + 1]), tr.c = P(idx[t + 2]);
-				tr.bb[0] = std::min({ tr.a.x, tr.b.x, tr.c.x }), tr.bb[1] = std::max({ tr.a.x, tr.b.x, tr.c.x });
-				tr.bb[2] = std::min({ tr.a.y, tr.b.y, tr.c.y }), tr.bb[3] = std::max({ tr.a.y, tr.b.y, tr.c.y });
-				tr.bb[4] = std::max({ tr.a.z, tr.b.z, tr.c.z });
-				tris.push_back(tr);
-			}
-		}
-		auto covered = [&](double x, double y, double z) {
-			for (const auto& tr : tris) {
-				const auto& bb = tr.bb;
-				if (bb[4] < z + 0.008 || x < bb[0] || x > bb[1] || y < bb[2] || y > bb[3]) {
-					continue;
-				}
-				const V&     a = tr.a;
-				const V&     b = tr.b;
-				const V&     c = tr.c;
-				const double d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
-				if (std::abs(d) < 1e-12) {
-					continue;
-				}
-				const double l1 = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d, l2 = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d, l3 = 1 - l1 - l2;
-				if (l1 < 0 || l2 < 0 || l3 < 0) {
-					continue;
-				}
-				if (l1 * a.z + l2 * b.z + l3 * c.z > z + 0.008) {
-					return true;
-				}
-			}
-			return false;
-		};
-		// the ingot it starts as: the sheet's metal gathered into a bar (the same volume) in an ingot's proportions,
-		// narrower at the top
-		double sxl = 1e9, sxh = -1e9, syl = 1e9, syh = -1e9;
-		for (const auto& q : m_ap) {
-			for (std::size_t v = 0; v < q.sheet.size() / 3; ++v) {
-				sxl = std::min(sxl, static_cast<double>(q.sheet[v * 3])), sxh = std::max(sxh, static_cast<double>(q.sheet[v * 3]));
-				syl = std::min(syl, static_cast<double>(q.sheet[v * 3 + 1])), syh = std::max(syh, static_cast<double>(q.sheet[v * 3 + 1]));
-			}
-		}
-		const double Sx = std::max(1e-4, sxh - sxl), Sy = std::max(1e-4, syh - syl), ia = std::cbrt(Sx * Sy * 2 * T / (3.2 * 1.3 * 0.8));
-		const double IL = 3.2 * ia, IW = 1.3 * ia, IH = 0.8 * ia;
-		for (auto& q : m_ap) {
-			const std::size_t n = q.sheet.size() / 3;
-			q.block.resize(n * 3);
-			for (std::size_t v = 0; v < n; ++v) {
-				const double tz = q.sheet[v * 3 + 2] / T, top = 1 - 0.16 * (tz + 1) / 2;
-				q.block[v * 3] = static_cast<float>(((q.sheet[v * 3] - sxl) / Sx - 0.5) * IW * top);
-				q.block[v * 3 + 1] = static_cast<float>(((q.sheet[v * 3 + 1] - syl) / Sy - 0.5) * IL);
-				q.block[v * 3 + 2] = static_cast<float>(tz * IH / 2);
-			}
-		}
-		// each cell's marks: its highest points on the upper side that nothing covers
-		for (auto& r : m_reps) {
-			std::stable_sort(r.begin(), r.end(), [](const auto& a, const auto& b) { return a[2] > b[2]; });
-			r.resize(std::min(r.size(), std::max<std::size_t>(3, static_cast<std::size_t>(std::ceil(r.size() * 0.3)))));
-			std::vector<std::array<double, 3>> open;
-			for (const auto& e : r) {
-				const auto& o = m_ap[static_cast<int>(e[0])].orig;
-				const auto  v = static_cast<std::size_t>(e[1]);
-				if (!covered(o[v * 3], o[v * 3 + 1], o[v * 3 + 2])) {
-					open.push_back(e);
-				}
-			}
-			if (!open.empty()) {
-				r = std::move(open);
-			}
-		}
-		// how it's shown finished: one standard per kind of piece, for its ground object (which way faces you, which way is up).
-		// Helmets and boots stand on their base facing the game's forward; body armor and gauntlets lie face up, shields
-		// face down
-		switch (a_slot) {
-		case 30:
-		case 37: m_sF = { 0, 0, -1 }, m_sU = { 0, 1, 0 }; break;
-		case 33: m_sF = { 0, 1, 0 }, m_sU = { 0, 0, -1 }; break;
-		case 39: m_sF = { 0, -1, 0 }, m_sU = { 0, 0, -1 }; break;
-		default: m_sF = { 0, 1, 0 }, m_sU = { 0, 0, 1 }; break;
-		}
-		m_size = std::max({ Lx, Ly, hi3[2] - lo3[2] });
-		m_ingot = { IL, IW, IH };
-		m_S = S, m_Rx = Rx, m_Ry = Ry, m_Lx = Lx, m_Ly = Ly;
-		m_flat.assign(S, 0.0), m_raise.assign(S, 0.0), m_plan.assign(S, 0.0), m_heat.assign(S, 0.05), m_burn.assign(S, 0.0);
-		m_warp = 0, m_dirty = true, m_polish = 0, m_scaleLook = 1;
-		m_cx0 = 0, m_zc = 0, m_y0 = -IL / 2, m_y1 = IL / 2, m_L = Ly, m_hs = Clamp(0.42 / std::max(Lx, Ly), 1, 1.5), m_par = 3, m_yMin = m_y0;
-		for (int i = 0; i < S; ++i) {
-			if (m_reps[i].empty()) {
-				m_flat[i] = m_raise[i] = m_plan[i] = 1;  // nothing of the plate there: nothing to work
-			}
-		}
-		m_now.assign(m_parts.size(), {});
-		for (std::size_t i = 0; i < m_parts.size(); ++i) {
-			m_now[i] = m_ap[i].block;
-		}
-		m_phase = Phase::Ask;
-		m_haveAnchorA = false, m_repK = 0;
 		m_pass = 0, m_flipped = false, m_active = -1, m_haveAnchorY = false, m_between = false, m_returnAt = 0, m_finishAt = 0;
 		m_heats = 0, m_fire = 0, m_blows = 0, m_blowScore = 0, m_cold = 0, m_offHits = 0, m_forQuench = false, m_leaving = false, m_slide = kSlideRest;
 		Morph();
 		PlaceWork(0, true);
 		CamFor(Phase::Ask, m_camPos, m_camLook);
 		m_camLookShaken = m_camLook;
-		return true;
+		return !m_bp.empty();
 	}
 
 	std::string Forge::Describe() const
@@ -691,17 +321,13 @@ namespace hf
 		for (const auto& p : m_parts) {
 			nv += p.Count();
 		}
-		if (m_armor) {
-			std::snprintf(b, sizeof(b), "armor, slot %d: %zu shapes, %zu vertices, %d open edges; plate %.0f x %.0f cm; ingot %.0f x %.0f x %.0f cm; marks %d x %d; %s, working heat %.2f-%.2f",
-				m_slot, m_parts.size(), nv, m_loops, m_Lx * 100, m_Ly * 100, m_ingot[0] * 100, m_ingot[1] * 100, m_ingot[2] * 100, m_Rx, m_Ry, m_metal.name.c_str(), m_metal.lo, m_metal.hi);
-		} else {
-			double wl = 0, wr = 0;
-			for (int i = 0; i < kNS; ++i) {
-				wl = std::max(wl, m_hwL[i]), wr = std::max(wr, m_hwR[i]);
-			}
-			std::snprintf(b, sizeof(b), "blade: %zu shapes, %zu vertices; %.0f cm long, %.0f cm wide; billet %.0f x %.1f x %.1f cm; %d marks a pass; %s, working heat %.2f-%.2f", m_parts.size(), nv,
-				m_L * 100, (wl + wr) * 100, m_L * m_Lf * 100, m_Wb * 200, m_Tb * 200, m_S, m_metal.name.c_str(), m_metal.lo, m_metal.hi);
+		double wl = 0, wr = 0;
+		for (int i = 0; i < kNS; ++i) {
+			wl = std::max(wl, m_hwL[i]), wr = std::max(wr, m_hwR[i]);
 		}
+		std::snprintf(b, sizeof(b), "blade: %zu shapes, %zu vertices; %.0f cm long, %.0f cm wide; billet %.0f x %.1f x %.1f cm; %d marks a pass; %s, working heat %.2f-%.2f", m_parts.size(), nv,
+			m_L * 100, (wl + wr) * 100, m_L * m_Lf * 100, m_Wb * 200, m_Tb * 200, m_S, m_metal.name.c_str(), m_metal.lo, m_metal.hi);
+	
 		return b;
 	}
 
@@ -756,67 +382,38 @@ namespace hf
 	}
 	std::vector<double>& Forge::PassArr(int k)
 	{
-		if (m_armor) {
-			return k == 0 ? m_flat : k == 1 ? m_raise : m_plan;
-		}
 		return k == 0 ? m_draw : k == 1 ? m_bevR : m_bevL;
 	}
 	const std::vector<double>& Forge::PassArrC(int k) const { return const_cast<Forge*>(this)->PassArr(k); }
 	const char* Forge::passName(int a_k) const
 	{
 		const int k = std::clamp(a_k, 0, 2);
-		return m_armor ? kArmorPasses[k].name : kBladePasses[k].name;
+		return kBladePasses[k].name;
 	}
 
 	// ------------------------------------------------------------------ the work's vertices now
 	void Forge::Morph()
 	{
-		if (m_armor) {
-			double y0 = 1e9, y1 = -1e9;
-			for (std::size_t pi = 0; pi < m_ap.size(); ++pi) {
-				const auto&       P = m_ap[pi];
-				auto&             a = m_now[pi];
-				const std::size_t n = P.orig.size() / 3;
-				const bool        hasN = !P.nrm0.empty();
-				for (std::size_t v = 0; v < n; ++v) {
-					double kf = 0, k = 0, pl = 0;
-					for (int j = 0; j < 4; ++j) {
-						const int c = P.CI[v * 4 + j];
-						const double wg = P.CW[v * 4 + j];
-						kf += wg * m_flat[c], k += wg * m_raise[c], pl += wg * m_plan[c];
-					}
-					kf = Clamp(kf, 0, 1), k = Clamp(k, 0, 1.08);
-					const double d = P.dent[v] * 0.0045 * std::max(std::min(k, 1.0), 0.6 * kf * (1 - k)) * (1 - Clamp(pl, 0, 1)) * (1 - m_polish);
-					for (int c = 0; c < 3; ++c) {
-						const std::size_t o = v * 3 + c;
-						const double      b = P.block[o], r = P.sheet[o] + (P.orig[o] - P.sheet[o]) * 0.5;  // the ingot drawn out to a rough, half-raised piece, then raised to the piece
-						a[o] = static_cast<float>(b + (r - b) * kf + (P.orig[o] - r) * k + (hasN ? P.nrm0[o] : (c == 2 ? 1.0 : 0.0)) * d);
-					}
-					y0 = std::min(y0, static_cast<double>(a[v * 3 + 1])), y1 = std::max(y1, static_cast<double>(a[v * 3 + 1]));
+		for (std::size_t pi = 0; pi < m_bp.size(); ++pi) {
+			const auto&       P = m_bp[pi];
+			const auto&       orig = m_parts[pi].pos;
+			auto&             a = m_now[pi];
+			const std::size_t n = orig.size() / 3;
+			for (std::size_t v = 0; v < n; ++v) {
+				const std::size_t o = v * 3;
+				if (!P.bl[v]) {
+					a[o] = orig[o], a[o + 1] = orig[o + 1], a[o + 2] = orig[o + 2];
+					continue;
 				}
-			}
-			m_y0 = y0, m_y1 = y1;
-		} else {
-			for (std::size_t pi = 0; pi < m_bp.size(); ++pi) {
-				const auto&       P = m_bp[pi];
-				const auto&       orig = m_parts[pi].pos;
-				auto&             a = m_now[pi];
-				const std::size_t n = orig.size() / 3;
-				for (std::size_t v = 0; v < n; ++v) {
-					const std::size_t o = v * 3;
-					if (!P.bl[v]) {
-						a[o] = orig[o], a[o + 1] = orig[o + 1], a[o + 2] = orig[o + 2];
-						continue;
-					}
-					const double u = P.U[v];
-					const int    s = P.side[v];
-					const double kx = PXs(u, s), kz = PZ(u);
-					a[o] = static_cast<float>(P.bil[o] + (orig[o] - P.bil[o]) * kx);
-					a[o + 1] = static_cast<float>(YAt(u) + (orig[o + 1] - (m_y0 + u * m_L)));  // (blade vertices sit at y0 + u L in the mesh, so this is yAt(u))
-					a[o + 2] = static_cast<float>(P.bil[o + 2] + (orig[o + 2] - P.bil[o + 2]) * kz + m_warp * 0.07 * u * u);
-				}
+				const double u = P.U[v];
+				const int    s = P.side[v];
+				const double kx = PXs(u, s), kz = PZ(u);
+				a[o] = static_cast<float>(P.bil[o] + (orig[o] - P.bil[o]) * kx);
+				a[o + 1] = static_cast<float>(YAt(u) + (orig[o + 1] - (m_y0 + u * m_L)));  // (blade vertices sit at y0 + u L in the mesh, so this is yAt(u))
+				a[o + 2] = static_cast<float>(P.bil[o + 2] + (orig[o + 2] - P.bil[o + 2]) * kz + m_warp * 0.07 * u * u);
 			}
 		}
+	
 		Normals();
 		m_dirty = false;
 	}
@@ -835,15 +432,12 @@ namespace hf
 			if (own) {
 				for (std::size_t v = 0; v < pos.size() / 3; ++v) {
 					V n{ part.nrm[v * 3], part.nrm[v * 3 + 1], part.nrm[v * 3 + 2] };
-					if (m_armor) {
-						n = m_R * n;
-					}
 					n = n.Normalized();
 					N[v * 3] = static_cast<float>(n.x), N[v * 3 + 1] = static_cast<float>(n.y), N[v * 3 + 2] = static_cast<float>(n.z);
 				}
 				continue;
 			}
-			const auto& idx = m_armor ? part.idx : m_bp[pi].bladeIdx;
+			const auto& idx = m_bp[pi].bladeIdx;
 			// welded by where each vertex was in the mesh: one normal a point
 			std::unordered_map<std::uint64_t, std::uint32_t> wmap;
 			std::vector<std::uint32_t>                       wid(pos.size() / 3);
@@ -876,7 +470,7 @@ namespace hf
 
 	const std::vector<std::uint32_t>& Forge::drawnIdx(std::size_t a_part) const
 	{
-		if (!m_armor && !m_hiltShown && a_part < m_bp.size()) {
+		if (!m_hiltShown && a_part < m_bp.size()) {
 			return m_bp[a_part].bladeIdx;
 		}
 		return m_parts[a_part].idx;
@@ -885,42 +479,15 @@ namespace hf
 	void Forge::HeatGrid(int& a_nx, int& a_ny, std::array<float, 12>& a_cells, V& a_o, V& a_x, V& a_y) const
 	{
 		a_cells.fill(0.0f);
-		if (m_armor) {
-			a_nx = m_Rx, a_ny = m_Ry;
-			// the cells over the piece as it is now (the ingot, the rough piece, the piece), its extent across and along
-			double xl = 1e9, xh = -1e9, yl = 1e9, yh = -1e9;
-			for (const auto& a : m_now) {
-				for (std::size_t v = 0; v < a.size() / 3; ++v) {
-					xl = std::min(xl, static_cast<double>(a[v * 3])), xh = std::max(xh, static_cast<double>(a[v * 3]));
-					yl = std::min(yl, static_cast<double>(a[v * 3 + 1])), yh = std::max(yh, static_cast<double>(a[v * 3 + 1]));
-				}
-			}
-			a_o = { xl, yl, 0 };
-			a_x = { 1.0 / std::max(1e-4, xh - xl), 0, 0 };
-			a_y = { 0, 1.0 / std::max(1e-4, yh - yl), 0 };
-		} else {
-			a_nx = 1, a_ny = m_S;
-			const double y0 = YAt(0), y1 = YAt(1);
-			a_o = { m_cx0 - 1.0, y0, 0 };
-			a_x = { 0.5, 0, 0 };
-			a_y = { 0, 1.0 / std::max(1e-4, y1 - y0), 0 };
-		}
+		a_nx = 1, a_ny = m_S;
+		const double y0 = YAt(0), y1 = YAt(1);
+		a_o = { m_cx0 - 1.0, y0, 0 };
+		a_x = { 0.5, 0, 0 };
+		a_y = { 0, 1.0 / std::max(1e-4, y1 - y0), 0 };
+	
 		for (int i = 0; i < std::min<int>(12, m_S); ++i) {
 			a_cells[i] = static_cast<float>(m_heat[i]);
 		}
-	}
-
-	bool Forge::untouched() const
-	{
-		if (!m_armor || m_phase == Phase::Result) {
-			return false;
-		}
-		for (std::size_t i = 0; i < m_flat.size(); ++i) {
-			if (m_flat[i] > 0.0 && !m_reps[i].empty()) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	double Forge::meanHeat() const
@@ -942,36 +509,10 @@ namespace hf
 
 	// ------------------------------------------------------------------ the marks
 	V Forge::VPos(int pi, int v) const { return { m_now[pi][v * 3], m_now[pi][v * 3 + 1], m_now[pi][v * 3 + 2] }; }
-	V Forge::ArmorMark(int i) const
-	{
-		if (i < 0 || i >= static_cast<int>(m_reps.size()) || m_reps[i].empty()) {
-			return {};
-		}
-		const auto& rp = m_reps[i];
-		const auto& e = rp[std::min<std::size_t>(m_repK, rp.size() - 1)];
-		return VPos(static_cast<int>(e[0]), static_cast<int>(e[1]));
-	}
-	double Forge::UnderAt(const V& p) const  // the lowest point of the work near p: what rests on the anvil
-	{
-		double z = 1e9, zAll = 1e9;
-		for (const auto& a : m_now) {
-			for (std::size_t o = 0; o + 2 < a.size(); o += 3) {
-				zAll = std::min(zAll, static_cast<double>(a[o + 2]));
-				if (std::abs(a[o] - p.x) < 0.06 && std::abs(a[o + 1] - p.y) < 0.06 && a[o + 2] < z) {
-					z = a[o + 2];
-				}
-			}
-		}
-		return z < 1e8 ? z : zAll;
-	}
 	void Forge::PickMark()  // anywhere along the work and across it that still needs work, never where the last one was
 	{
 		if (m_pass >= 3) {
 			m_active = -1;
-			return;
-		}
-		if (m_armor) {
-			PickMarkArmor();
 			return;
 		}
 		const auto&      a = PassArr(m_pass);
@@ -1009,95 +550,6 @@ namespace hf
 			m_haveAnchorY = true;
 		}
 	}
-	bool Forge::SeenFromForge(const V& m, const V& anchor)  // would the forge camera see this point, with the work shifted so the anchor's under the hammer?
-	{
-		const V Yd = AnvilAxis(), Zv = kUp;
-		const Q q = Basis(Yd.Cross(Zv), Yd, Zv);
-		const V p = kAnvilFace - q.Rotate({ anchor.x, anchor.y, UnderAt(anchor) });
-		V       cp, cl;
-		CamFor(Phase::Forge, cp, cl);
-		const V      o = q.InverseRotate(cp - p);
-		const double dist = (m - o).Length();
-		const V      d = (m - o).Normalized();
-		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
-			const auto& a = m_now[pi];
-			const auto& ix = drawnIdx(pi);
-			for (std::size_t t = 0; t + 2 < ix.size(); t += 3) {
-				const V A{ a[ix[t] * 3], a[ix[t] * 3 + 1], a[ix[t] * 3 + 2] }, B{ a[ix[t + 1] * 3], a[ix[t + 1] * 3 + 1], a[ix[t + 1] * 3 + 2] },
-					C{ a[ix[t + 2] * 3], a[ix[t + 2] * 3 + 1], a[ix[t + 2] * 3 + 2] };
-				const double h = RayTri(o, d, A, B, C);
-				if (h >= 0 && h < dist - 0.015) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
-	void Forge::PickMarkArmor()
-	{
-		const auto&      a = PassArr(m_pass);
-		std::vector<int> live, cand;
-		for (int i = 0; i < static_cast<int>(a.size()); ++i) {
-			if (a[i] < kDone) {
-				live.push_back(i);
-			}
-		}
-		if (live.empty()) {
-			m_active = -1;
-			return;
-		}
-		auto gd = [&](int i, int j) { return std::hypot(i % m_Rx - j % m_Rx, i / m_Rx - j / m_Rx); };
-		for (int i : live) {
-			if (i != m_active) {
-				cand.push_back(i);
-			}
-		}
-		if (cand.empty()) {
-			cand = live;
-		}
-		if (m_active >= 0) {
-			std::vector<int> far;
-			for (int i : cand) {
-				if (gd(i, m_active) >= 1.5) {
-					far.push_back(i);
-				}
-			}
-			if (!far.empty() && Rnd() < 0.75) {
-				cand = far;
-			}
-		}
-		// a cell and one of its points the camera can see, with the work shifted as it would be for it
-		std::shuffle(cand.begin(), cand.end(), m_rng);
-		int  pc = -1, pk = 0;
-		for (int c : cand) {
-			const auto&      rp = m_reps[c];
-			std::vector<int> ks(rp.size());
-			for (std::size_t k = 0; k < rp.size(); ++k) {
-				ks[k] = static_cast<int>(k);
-			}
-			std::shuffle(ks.begin(), ks.end(), m_rng);
-			for (int k : ks) {
-				const V m = VPos(static_cast<int>(rp[k][0]), static_cast<int>(rp[k][1]));
-				const V an = m_haveAnchorA && std::hypot(m.x - m_anchorA.x, m.y - m_anchorA.y) <= 0.12 ? m_anchorA : m;
-				if (SeenFromForge(m, an)) {
-					pc = c, pk = k;
-					break;
-				}
-			}
-			if (pc >= 0) {
-				break;
-			}
-		}
-		if (pc < 0) {
-			pc = cand[0], pk = 0;
-		}
-		m_active = pc, m_repK = pk;
-		const V m = ArmorMark(m_active);
-		if (!m_haveAnchorA || std::hypot(m.x - m_anchorA.x, m.y - m_anchorA.y) > 0.12) {  // shift it on the anvil only when it must
-			m_anchorA = m + V{ Rnd(-0.03, 0.03), Rnd(-0.03, 0.03), 0 };
-			m_haveAnchorA = true;
-		}
-	}
 	int Forge::CurMark()
 	{
 		if (m_pass >= 3 || m_between) {
@@ -1110,9 +562,6 @@ namespace hf
 	}
 	V Forge::MarkLocal(int i, int pass)
 	{
-		if (m_armor) {
-			return ArmorMark(i);
-		}
 		const double u = std::min((i + 0.5) / m_S, 0.9);
 		const int    s = kBladePasses[std::clamp(pass, 0, 2)].side;
 		// the edge being bevelled always lies towards the smith: turned over, the other edge does
@@ -1134,15 +583,15 @@ namespace hf
 	}
 
 	// ------------------------------------------------------------------ poses
-	double Forge::SlideOut() const { return -(((m_armor ? m_y1 : YAt(1)) - m_y0) * m_hs * 0.8 + 0.12); }
+	double Forge::SlideOut() const { return -((YAt(1) - m_y0) * m_hs * 0.8 + 0.12); }
 	Pose Forge::PoseHeat() const  // tip into the coals, flat, the tang towards the smith
 	{
-		// over the rim and steeply down into the fire, as the forge's own irons lie (a sheet of plate lies flatter, over the coals)
-		const V Y = (m_armor ? V{ -0.15, -0.3, -0.94 } : V{ -0.15, -0.52, -0.85 }).Normalized();
+		// over the rim and steeply down into the fire, as the forge's own irons lie
+		const V Y = V{ -0.15, -0.52, -0.85 }.Normalized();
 		const V Zv = (kUp - Y * Y.y).Normalized(), X = Y.Cross(Zv);
 		Pose    r;
 		r.q = Basis(X, Y, Zv);
-		V grip = m_armor ? V{ 0.26, 0.98, -1.32 } : V{ 0.26, 0.9, -1.38 };
+		V grip{ 0.26, 0.9, -1.38 };
 		r.s = m_hs;  // shown larger in the fire, to read at the forge's distance
 		grip += Y * m_slide;  // held deeper in the coals, drawn back a little, or slid out over the rim
 		r.p = grip - r.q.Rotate(V{ m_cx0, m_y0 + 0.01, m_zc }) * r.s;
@@ -1152,16 +601,6 @@ namespace hf
 	{
 		const V Yd = AnvilAxis(), Zv = kUp, X = Yd.Cross(Zv);
 		Pose    r;
-		if (m_armor) {  // the plate's upper side up, its length along the anvil, resting on its lowest point under the mark
-			r.q = Basis(X, Yd, Zv);
-			if (!m_haveAnchorA) {
-				CurMark();
-			}
-			const V a = m_haveAnchorA ? m_anchorA : V{};
-			const V m{ a.x, a.y, UnderAt(a) };
-			r.p = kAnvilFace - r.q.Rotate(m);
-			return r;
-		}
 		r.q = Basis(X, Yd, Zv);
 		if (m_flipped) {
 			r.q = r.q * AxisAngle({ 0, 1, 0 }, kPi);
@@ -1181,7 +620,7 @@ namespace hf
 		r.q = Basis(X, Y, Zv);
 		const V mid = r.q.Rotate({ m_cx0, (YAt(0) + YAt(1)) / 2, m_zc });
 		double  hw = 0;
-		for (int i = 0; i < kNS && !m_armor; ++i) {
+		for (int i = 0; i < kNS; ++i) {
 			hw = std::max({ hw, m_hwR[i], m_hwL[i] });
 		}
 		V c = kWater;
@@ -1192,24 +631,14 @@ namespace hf
 	Pose Forge::PoseShow() const  // held up to the firelight, hilt and all: lying across, the hilt to the right
 	{
 		const double th = std::tan(kFov * kPi / 360.0);
-		// armor: as far off as fits the piece into the space above the result card (its largest size filling 80% of it)
-		const double top = m_cardTop > 0 ? m_cardTop : m_sh * 0.45, space = std::max(120.0, top - 64) / m_sh;
-		const double d = m_armor ? std::max(0.6, m_size / (0.8 * 2 * th * space)) : std::max(0.8, (m_y1 - m_yMin) * 1.5);
+		const double top = m_cardTop > 0 ? m_cardTop : m_sh * 0.45;
+		const double d = std::max(0.8, (m_y1 - m_yMin) * 1.5);
 		const V      f = (m_camLookShaken - m_camPos).Normalized(), r = f.Cross(kUp).Normalized(), u = r.Cross(f);
 		// just above the result card: aim through a point 58% of the way down from the top bar to the card's top edge
 		const double yPx = LerpD(64, top, 0.58), ny = 1 - 2 * yPx / m_sh;
 		const V      ray = (f + u * (ny * th)).Normalized();
 		const V      c = m_camPos + ray * (d / std::max(0.2, ray.Dot(f)));
 		Pose         p;
-		if (m_armor) {  // its face to you, its top up (as the ground object rests), turned slowly to the light
-			const V e1 = m_sU.Cross(m_sF);
-			const Q qO = Basis(e1, m_sU, m_sF), qV = Basis(r, u, -f);
-			const Q qR = m_R.ToQuat();
-			const Q spin = AxisAngle(u, std::sin(m_t * 0.4) * 0.5);
-			p.q = spin * qV * qO.Conjugate() * qR.Conjugate();
-			p.p = c;
-			return p;
-		}
 		const Q spin = AxisAngle(r, std::sin(m_t * 0.4) * 0.22);
 		p.q = spin * Basis(u, -r, -f);
 		const V mid = p.q.Rotate({ m_cx0, (m_yMin + m_y1) / 2, m_zc });
@@ -1257,14 +686,8 @@ namespace hf
 		case Phase::Forge:
 			{
 				const V      Ax = AnvilAxis(), side = Ax.Cross(kUp);
-				const double k = m_armor ? Clamp(std::max(m_Lx, m_Ly) / 0.42, 1, 1.55) : 1;  // back a little for a big plate
-				// on a tall piece (a raised helmet) the camera rises to the live mark, so it's never off the top of the frame
-				double lift = 0.02;
-				if (m_armor && m_active >= 0 && m_phase == Phase::Forge) {
-					lift = std::max(0.02, (m_pose.Apply(MarkLocal(m_active, m_pass)).y - kAnvilFace.y) * 0.85);
-				}
-				look = kAnvilFace + V{ 0, lift, 0 };
-				pos = look + side * (0.78 * k) + Ax * -0.1 + V{ 0, 0.78 * k, 0 };
+				look = kAnvilFace + V{ 0, 0.02, 0 };
+				pos = look + side * 0.78 + Ax * -0.1 + V{ 0, 0.78, 0 };
 				return;
 			}
 		case Phase::Quench:
@@ -1407,7 +830,7 @@ namespace hf
 		}
 		if (ph == Phase::Forge) {
 			m_between = false, m_returnAt = 0, m_active = -1;
-			m_flipped = m_pass < 3 && !m_armor && kBladePasses[m_pass].side == -1;
+			m_flipped = m_pass < 3 && kBladePasses[m_pass].side == -1;
 		}
 		if (ph == Phase::Quench) {
 			m_quenchDepth = 0, m_plungedAt = -1, m_quenchOut = -1;
@@ -1500,7 +923,7 @@ namespace hf
 			if (m_heat[i] > 0.88) {
 				m_burn[i] += (m_heat[i] - 0.88) * dt * 2.2;
 				if (Rnd() < dt * 30 * (m_heat[i] - 0.86)) {
-					const V p = m_armor ? (m_reps[i].empty() ? V{} : VPos(static_cast<int>(m_reps[i][0][0]), static_cast<int>(m_reps[i][0][1]))) : V{ CxAt(u), YAt(u), m_zc };
+					const V p{ CxAt(u), YAt(u), m_zc };
 					Burst(m_pose.Apply(p), 2, 1.4, { 3.2, 2.8, 2.2 }, 1.6, 0.5);
 				}
 			}
@@ -1556,13 +979,6 @@ namespace hf
 			return true;
 		};
 		V hit;
-		if (m_armor) {  // plate: the surface you can see, else the anvil
-			if (RayWork(l, hit)) {
-				a_local = hit, a_world = m_pose.Apply(hit), a_onWork = true;
-				return true;
-			}
-			return anvil();
-		}
 		const int top = m_flipped ? -1 : 1;
 		double    zt = m_zc + top * m_Tb;
 		bool      have = false;
@@ -1642,10 +1058,6 @@ namespace hf
 			Flash("Missed: you struck the anvil", "bad");
 			return;
 		}
-		if (m_armor) {
-			StrikeArmor(local, world, f, q);
-			return;
-		}
 		const double u = UFromY(local.y), h = Smp(m_heat, u);
 		const int    i = static_cast<int>(Clamp(std::floor(u * m_S), 0, m_S - 1));
 		const int    bi = CurMark();
@@ -1697,99 +1109,6 @@ namespace hf
 				m_forQuench = true;
 			}
 		}
-	}
-
-	void Forge::StrikeArmor(const V& local, const V& world, double f, int q)
-	{
-		const char*  key = kArmorPasses[std::clamp(m_pass, 0, 2)].key;
-		const int    k = CurMark();
-		const double h = MeanHeatNear(local);
-		int          bi = k;
-		// raising and planishing: the live mark's part of the plate, or wherever it landed
-		if (q == 3) {
-			double bd = 1e9;
-			for (int i = 0; i < m_S; ++i) {
-				if (m_reps[i].empty()) {
-					continue;
-				}
-				const double d = (VPos(static_cast<int>(m_reps[i][0][0]), static_cast<int>(m_reps[i][0][1])) - local).Length();
-				if (d < bd) {
-					bd = d, bi = i;
-				}
-			}
-		}
-		if (bi < 0) {
-			return;
-		}
-		static constexpr double kBaseA[4] = { 0.62, 0.45, 0.22, 0.12 };
-		const double base = kBaseA[q] * (std::string(key) == "plan" ? 1.25 : 1);  // a plate's part takes a blow or two
-		const double lo = m_metal.lo, hf = h >= lo ? 1 : h >= 0.45 ? 0.5 : 0;
-		auto&        arr = PassArr(m_pass);
-		const double amt = base * f * hf;
-		const int    cx = bi % m_Rx, cy = bi / m_Rx;
-		for (int s = 0; s < m_S; ++s) {
-			if (m_reps[s].empty()) {
-				continue;
-			}
-			const double d2 = (s % m_Rx - cx) * (s % m_Rx - cx) + (s / m_Rx - cy) * (s / m_Rx - cy), add = amt * std::exp(-d2 / (2 * 0.58 * 0.58));
-			arr[s] = s == bi ? arr[s] + add : std::max(arr[s], std::min(arr[s] + add, 1.0));
-			m_heat[s] -= 0.005 * std::exp(-d2);
-		}
-		m_blows++;
-		double score = kScore[q] * (f < 0.7 ? f / 0.7 : 1);
-		if (hf == 0) {
-			m_cold++, score = 0;
-			Flash("Too cold: it cracks", "bad");
-		} else if (f < 0.6) {
-			Flash("Light blow: wait for the hammer", "ember");
-		} else if (hf < 1) {
-			Flash("Stiff: it wants more heat", "ember");
-		} else {
-			Flash(kHitName[q], kHitColour[q], 0.9);
-		}
-		m_blowScore += score;
-		char hn[16];
-		std::snprintf(hn, sizeof(hn), "hammer%d", 1 + static_cast<int>(Rnd() * 4) % 4);
-		Sound(hn, 0.55 + 0.45 * f, LerpD(1.1, 0.86, Clamp(h, 0, 1)) * Rnd(0.97, 1.03));  // plate rings a little lower than a bar
-		const double hot = Clamp((h - 0.4) / 0.5, 0, 1);
-		Burst(world, static_cast<int>(JsRound(6 + 34 * hot * f)), 2 + 1.4 * f, { 3.2, 1.5 + hot, 0.35 + hot * 0.4 }, 1.3, 0.8, kAnvilFace.y - 0.002);
-		m_flashAt = world + V{ 0, 0.08, 0 }, m_flashLight = 3 + 6 * hot * f;
-		m_dirty = true;
-		if (q != 3 && hf > 0) {
-			PickMark();
-		}
-		if (CurMark() < 0) {
-			m_pass++;
-			m_between = true, m_active = -1, m_returnAt = m_t + 1.2;
-			if (m_pass >= 3) {
-				m_returnAt = 0;
-				Toast("Planished");
-				Flash("Done: let it cool", "ok", 1.2);
-				m_finishAt = m_t + 1.3;
-			} else {
-				Toast("Pass " + std::to_string(m_pass) + " done");
-				Flash("Back to the fire", "ok", 1.2);
-			}
-		}
-	}
-
-	double Forge::MeanHeatNear(const V& p) const  // the heat where it was struck
-	{
-		if (!m_armor) {
-			return meanHeat();
-		}
-		int    bi = 0;
-		double bd = 1e9;
-		for (int i = 0; i < m_S; ++i) {
-			if (m_reps[i].empty()) {
-				continue;
-			}
-			const double d = (VPos(static_cast<int>(m_reps[i][0][0]), static_cast<int>(m_reps[i][0][1])) - p).Length();
-			if (d < bd) {
-				bd = d, bi = i;
-			}
-		}
-		return m_heat[bi];
 	}
 
 	void Forge::StepQuench(double dt)
@@ -1846,50 +1165,9 @@ namespace hf
 		total = heatK * (0.55 * timing + 0.45 * straight);
 	}
 
-	void Forge::FinishArmor()
-	{
-		auto per = [](const std::vector<double>& a) {
-			double s = 0;
-			for (double v : a) {
-				s += v < kDone ? v / kDone : Clamp(1 - (v - 1.12) * 1.8, 0, 1);
-			}
-			return s / std::max<std::size_t>(1, a.size());
-		};
-		const double drawn = per(m_flat), shape = per(m_raise);
-		double       smooth = 0;
-		for (double v : m_plan) {
-			smooth += std::min(1.0, v / kDone);
-		}
-		smooth /= std::max(1, m_S);
-		const double steel = steelScore(), blows = blowScore(), heats = Clamp(1 - std::max(0, m_heats - m_par) * 0.15, 0, 1);
-		const double ov = 0.12 * drawn + 0.26 * shape + 0.14 * smooth + 0.16 * steel + 0.2 * blows + 0.12 * heats;
-		int          qi = 0;
-		for (int i = 0; i < 5; ++i) {
-			if (ov >= kQCut[i]) {
-				qi = i;
-			}
-		}
-		std::fill(m_flat.begin(), m_flat.end(), 1.0), std::fill(m_raise.begin(), m_raise.end(), 1.0), std::fill(m_plan.begin(), m_plan.end(), 1.0);
-		std::fill(m_heat.begin(), m_heat.end(), 0.0);
-		m_polish = 1, m_dirty = true;  // the reveal: the game's own piece, cleaned
-		m_card = {};
-		m_card.qi = qi, m_card.overall = ov, m_card.verdict = kVerdictA[qi];
-		m_card.rows = { { "Drawn out", drawn }, { "Raised true", shape }, { "Planished smooth", smooth }, { "Sound steel", steel }, { "True blows", blows },
-			{ "Heats (" + std::to_string(m_heats) + ", par " + std::to_string(m_par) + ")", heats } };
-		SetPhase(Phase::Result);
-		Sound("create", 0.8);
-		Event e;
-		e.type = Event::Type::Done;
-		m_events.push_back(e);
-	}
-
 	void Forge::Finish()
 	{
 		if (m_phase == Phase::Result) {
-			return;
-		}
-		if (m_armor) {
-			FinishArmor();
 			return;
 		}
 		double s = 0;
@@ -2023,18 +1301,14 @@ namespace hf
 			h.title = "Forge";
 			const int    k = self->CurMark();
 			const double u = k >= 0 ? (k + 0.5) / m_S : 0.5;
-			h.n = m_armor ? (k >= 0 ? m_heat[k] : mh) : Smp(m_heat, u);
+			h.n = Smp(m_heat, u);
 			h.z0 = m.lo, h.z1 = m.hi, h.s0 = lo, h.s1 = hi;
 			h.sub = msg ? m_msg : (m_pass < 3 ? std::string(passName(m_pass)) : std::string("Shaped"));
 			h.subColour = msg ? mc : h.n < 0.45 ? "bad" : h.n < m.lo ? "ember" : "dim";
 			h.pips = 3, h.pipsOn = m_pass, h.pipsHalf = m_pass;
-			const std::string key = m_armor ? kArmorPasses[std::clamp(m_pass, 0, 2)].key : "";
 			h.hint = m_between ? (m_pass >= 3 ? "Done." : "Back to the fire for the next heat.") : h.n < 0.45 ? "<b>It's gone cold.</b> Back to the fire before it cracks."
 			       : h.n < m.lo                                                                       ? "It's cooling: <b>a few more blows</b>, then back to the fire."
-			       : !m_armor                                                                         ? "Strike the <b>glowing mark</b> when the hammer is up. Work it while it's hot."
-			       : key == "flat"                                                                    ? "Strike the <b>glowing mark</b> when the hammer is up: each blow draws the ingot out toward the piece."
-			       : key == "plan"                                                                    ? "Planish: strike the <b>glowing mark</b> to smooth the dents out of the plate."
-			                                                                                          : "Strike the <b>glowing mark</b> when the hammer is up: each blow raises that part of the plate toward its shape.";
+			                                                                                          : "Strike the <b>glowing mark</b> when the hammer is up. Work it while it's hot.";
 		} else {
 			h.title = "Quench";
 			h.quench = true;

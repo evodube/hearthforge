@@ -47,7 +47,6 @@ namespace Smith
 		const Quat       kQA{ 0.70710678118654752, 0.70710678118654752, 0.0, 0.0 };   // the preview's to the lab's
 		Quat             LabQ(const hf::Q& q) { return kQA * Quat{ q.w, q.x, q.y, q.z } * kQC; }
 		const hf::M3     kA = hf::M3::Rows({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 });  // the preview's axes to the lab's
-		const hf::M3     kCm = hf::M3::Rows({ 1, 0, 0 }, { 0, 0, 1 }, { 0, -1, 0 });  // a mesh's (game) axes to the preview's
 
 		// ---------------------------------------------------------------- the colours (the preview's)
 		constexpr ImU32 kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255), kOk = IM_COL32(159, 211, 138, 255),
@@ -74,9 +73,7 @@ namespace Smith
 		struct Job
 		{
 			RE::TESBoundObject*      obj = nullptr;
-			std::string              name, model, ingotModel;
-			bool                     armor = false;
-			int                      slot = 32;
+			std::string              name, model;
 			he::Kind                 kind = he::Kind::Sword;
 			double                   stat0 = 0.0;
 			hf::Metal                metal;
@@ -94,7 +91,7 @@ namespace Smith
 		// the props
 		struct Props
 		{
-			Scene::Id item = -1, ingot = -1, hammer = -1, tongs = -1;
+			Scene::Id item = -1, hammer = -1, tongs = -1;
 		} P;
 
 		// sparks and steam (the preview's)
@@ -200,46 +197,8 @@ namespace Smith
 			}
 		}
 
-		// The recipe's ingot: what the item was made from at the forge (the ingot it took most of), its mesh; else steel's
-		std::string IngotModelOf(RE::TESBoundObject* a_obj)
-		{
-			auto* dh = RE::TESDataHandler::GetSingleton();
-			std::string best;
-			int         bestN = 0;
-			if (dh) {
-				for (auto* c : dh->GetFormArray<RE::BGSConstructibleObject>()) {
-					if (!c || c->createdItem != a_obj) {
-						continue;
-					}
-					c->requiredItems.ForEachContainerObject([&](RE::ContainerObject& a_e) {
-						auto* misc = a_e.obj ? a_e.obj->As<RE::TESObjectMISC>() : nullptr;
-						const char* m = misc ? misc->GetModel() : nullptr;
-						if (!m || !*m) {
-							return RE::BSContainer::ForEachResult::kContinue;
-						}
-						std::string ml = m;
-						std::transform(ml.begin(), ml.end(), ml.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-						const bool ingot = misc->HasKeywordString("VendorItemOreIngot") || ml.find("ingot") != std::string::npos;
-						if (ingot && a_e.count > bestN) {
-							bestN = a_e.count, best = m;
-						}
-						return RE::BSContainer::ForEachResult::kContinue;
-					});
-					if (!best.empty()) {
-						break;
-					}
-				}
-			}
-			if (best.empty()) {
-				if (auto* steel = RE::TESForm::LookupByID<RE::TESObjectMISC>(0x0005ACE5); steel && steel->GetModel()) {
-					best = steel->GetModel();
-				}
-			}
-			return best;
-		}
-
-		// What's forged by hand (everything else stays the game's, no card): swords, daggers and greatswords; armor and
-		// shields of metal (a known metal keyword, or heavy armor)
+		// What's forged by hand (everything else stays the game's, no card): melee weapons with a blade - swords, daggers
+		// and greatswords
 		bool Forgeable(RE::TESBoundObject* a_obj, Job& a_job, std::string& a_why)
 		{
 			const auto& cfg = Config::Get();
@@ -271,41 +230,9 @@ namespace Smith
 					return false;
 				}
 				a_job.model = w->GetModel() ? w->GetModel() : "";
-				a_job.armor = false;
 				a_job.stat0 = w->attackDamage;
-			} else if (auto* a = a_obj->As<RE::TESObjectARMO>()) {
-				if (!cfg.armor) {
-					a_why = "armor is off in the settings";
-					return false;
-				}
-				using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
-				if (a->HasPartOf(Slot::kRing) || a->HasPartOf(Slot::kAmulet) || a->HasKeywordString("ArmorJewelry") || a->IsClothing()) {
-					a_why = "jewelry or clothing";
-					return false;
-				}
-				a_job.slot = a->HasPartOf(Slot::kShield) || (a->formFlags & RE::TESObjectARMO::RecordFlags::kShield) ? 39 :
-				             a->HasPartOf(Slot::kBody)                                                                 ? 32 :
-				             a->HasPartOf(Slot::kHead) || a->HasPartOf(Slot::kHair)                                     ? 30 :
-				             a->HasPartOf(Slot::kHands)                                                                ? 33 :
-				             a->HasPartOf(Slot::kFeet)                                                                 ? 37 :
-				                                                                                                         0;
-				if (!a_job.slot) {
-					a_why = "not a helmet, cuirass, gauntlets, boots or shield";
-					return false;
-				}
-				if (!a_job.known && !a->IsHeavyArmor()) {
-					a_why = "light armor with no metal keyword we know (leather, hide, fur, scale)";
-					return false;
-				}
-				const char* m = a->worldModels[0].GetModel();
-				if (!m || !*m) {
-					m = a->worldModels[1].GetModel();
-				}
-				a_job.model = m ? m : "";
-				a_job.armor = true;
-				a_job.stat0 = a->armorRating / 100.0;
 			} else {
-				a_why = "not a weapon or armor";
+				a_why = "not a weapon";
 				return false;
 			}
 			if (a_job.model.empty()) {
@@ -348,13 +275,6 @@ namespace Smith
 				Scene::Place(P.item, {}, Quat{}, 1.0f);
 				Scene::Hide(P.item, true);
 			}
-			if (g_job.armor && !g_job.ingotModel.empty()) {
-				P.ingot = Scene::Add(g_job.ingotModel);
-				if (P.ingot >= 0) {
-					Scene::Place(P.ingot, {}, Quat{}, 1.0f);
-					Scene::Hide(P.ingot, true);
-				}
-			}
 			Scene::SetShadowBox(ToLab({ 0.4, 0, -1.0 }), static_cast<float>(3.2 / kS), static_cast<float>(3.2 / kS));
 		}
 
@@ -370,13 +290,9 @@ namespace Smith
 				spdlog::info("Crafted {} ({:08X}): the game's own ({})", a_obj->GetName() ? a_obj->GetName() : "?", a_obj->GetFormID(), why);
 				return;
 			}
-			if (j.armor) {
-				j.ingotModel = IngotModelOf(a_obj);
-			}
 			g_job = std::move(j);
-			spdlog::info("Crafted {} ({:08X}): {} '{}', {} {} ({}), {} {:.0f}{}", g_job.name, a_obj->GetFormID(), g_job.armor ? "armor" : he::KindName(g_job.kind), g_job.model,
-				g_job.metal.name, g_job.known ? "by its keyword" : "(no keyword we know: as steel)", g_job.keyword, g_job.armor ? "armor" : "damage", g_job.stat0,
-				g_job.armor ? fmt::format(", slot {}, ingot '{}'", g_job.slot, g_job.ingotModel) : "");
+			spdlog::info("Crafted {} ({:08X}): {} '{}', {} {} ({}), damage {:.0f}", g_job.name, a_obj->GetFormID(), he::KindName(g_job.kind), g_job.model,
+				g_job.metal.name, g_job.known ? "by its keyword" : "(no keyword we know: as steel)", g_job.keyword, g_job.stat0);
 			if (!Overlay::InstallInputSink()) {
 				spdlog::error("No input for the forge: the game's own {} is kept", g_job.name);
 				return;
@@ -415,71 +331,48 @@ namespace Smith
 			}
 			std::vector<hf::Part> parts(base.size());
 			bool                  ok = false;
-			if (!g_job.armor) {
-				he::Mesh m;
-				for (const auto& b : base) {
-					const int off = static_cast<int>(m.p.size() / 3);
-					m.p.insert(m.p.end(), b.pos.begin(), b.pos.end());
-					for (auto i : b.idx) {
-						m.tri.push_back(off + static_cast<int>(i));
-					}
-				}
-				he::Frame   fr;
-				std::string log;
-				const auto  shape = he::DetectBlade(m, g_job.kind, fr, &log);
-				spdlog::info("{}: {}", g_job.name, log);
-				if (shape.y1 - shape.y0 < 0.05) {
-					Fail("found no blade on this weapon's mesh");
-					return;
-				}
-				for (int r = 0; r < 3; ++r) {
-					for (int c = 0; c < 3; ++c) {
-						g_modelToLocal.m[r][c] = fr.m[r][c];
-					}
-				}
-				for (std::size_t k = 0; k < base.size(); ++k) {
-					auto&       pt = parts[k];
-					const auto& b = base[k];
-					pt.pos.resize(b.pos.size());
-					for (std::size_t v = 0; v + 2 < b.pos.size(); v += 3) {
-						const double in[3] = { b.pos[v], b.pos[v + 1], b.pos[v + 2] };
-						double       out[3];
-						fr.Apply(in, out);
-						pt.pos[v] = static_cast<float>(out[0]), pt.pos[v + 1] = static_cast<float>(out[1]), pt.pos[v + 2] = static_cast<float>(out[2]);
-					}
-					if (b.nrm.size() == b.pos.size()) {
-						pt.nrm.resize(b.nrm.size());
-						for (std::size_t v = 0; v + 2 < b.nrm.size(); v += 3) {
-							const V n = g_modelToLocal * V{ b.nrm[v], b.nrm[v + 1], b.nrm[v + 2] };
-							pt.nrm[v] = static_cast<float>(n.x), pt.nrm[v + 1] = static_cast<float>(n.y), pt.nrm[v + 2] = static_cast<float>(n.z);
-						}
-					}
-					pt.idx = b.idx;
-				}
-				ok = g_work->BuildBlade(std::move(parts), shape.y0, shape.y1, shape.zc, g_job.metal);
-			} else {
-				for (std::size_t k = 0; k < base.size(); ++k) {
-					auto&       pt = parts[k];
-					const auto& b = base[k];
-					pt.pos.resize(b.pos.size());
-					for (std::size_t v = 0; v + 2 < b.pos.size(); v += 3) {
-						const V w = kCm * V{ b.pos[v], b.pos[v + 1], b.pos[v + 2] } * kS;
-						pt.pos[v] = static_cast<float>(w.x), pt.pos[v + 1] = static_cast<float>(w.y), pt.pos[v + 2] = static_cast<float>(w.z);
-					}
-					if (b.nrm.size() == b.pos.size()) {
-						pt.nrm.resize(b.nrm.size());
-						for (std::size_t v = 0; v + 2 < b.nrm.size(); v += 3) {
-							const V n = kCm * V{ b.nrm[v], b.nrm[v + 1], b.nrm[v + 2] };
-							pt.nrm[v] = static_cast<float>(n.x), pt.nrm[v + 1] = static_cast<float>(n.y), pt.nrm[v + 2] = static_cast<float>(n.z);
-						}
-					}
-					pt.idx = b.idx;
-				}
-				ok = g_work->BuildArmor(std::move(parts), g_job.slot, g_job.metal);
-				if (ok) {
-					g_modelToLocal = g_work->frameR() * kCm;
+			he::Mesh m;
+			for (const auto& b : base) {
+				const int off = static_cast<int>(m.p.size() / 3);
+				m.p.insert(m.p.end(), b.pos.begin(), b.pos.end());
+				for (auto i : b.idx) {
+					m.tri.push_back(off + static_cast<int>(i));
 				}
 			}
+			he::Frame   fr;
+			std::string log;
+			const auto  shape = he::DetectBlade(m, g_job.kind, fr, &log);
+			spdlog::info("{}: {}", g_job.name, log);
+			if (shape.y1 - shape.y0 < 0.05) {
+				Fail("found no blade on this weapon's mesh");
+				return;
+			}
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 3; ++c) {
+					g_modelToLocal.m[r][c] = fr.m[r][c];
+				}
+			}
+			for (std::size_t k = 0; k < base.size(); ++k) {
+				auto&       pt = parts[k];
+				const auto& b = base[k];
+				pt.pos.resize(b.pos.size());
+				for (std::size_t v = 0; v + 2 < b.pos.size(); v += 3) {
+					const double in[3] = { b.pos[v], b.pos[v + 1], b.pos[v + 2] };
+					double       out[3];
+					fr.Apply(in, out);
+					pt.pos[v] = static_cast<float>(out[0]), pt.pos[v + 1] = static_cast<float>(out[1]), pt.pos[v + 2] = static_cast<float>(out[2]);
+				}
+				if (b.nrm.size() == b.pos.size()) {
+					pt.nrm.resize(b.nrm.size());
+					for (std::size_t v = 0; v + 2 < b.nrm.size(); v += 3) {
+						const V n = g_modelToLocal * V{ b.nrm[v], b.nrm[v + 1], b.nrm[v + 2] };
+						pt.nrm[v] = static_cast<float>(n.x), pt.nrm[v + 1] = static_cast<float>(n.y), pt.nrm[v + 2] = static_cast<float>(n.z);
+					}
+				}
+				pt.idx = b.idx;
+			}
+			ok = g_work->BuildBlade(std::move(parts), shape.y0, shape.y1, shape.zc, g_job.metal);
+		
 			if (!ok) {
 				Fail("found nothing to forge on this item's mesh");
 				return;
@@ -508,56 +401,6 @@ namespace Smith
 				for (int j = 0; j < 3; ++j) {
 					r9[i * 3 + j] = static_cast<float>(rot.m[i][j]);
 				}
-			}
-			const bool ingot = P.ingot >= 0 && w.untouched();
-			Vec3       ilo, ihi;
-			if (ingot && Scene::Bounds(P.ingot, ilo, ihi)) {
-				// the recipe's own ingot, the size of the piece's metal (along, across, up), as it lies on the tongs
-				const double ext[3] = { ihi.x - ilo.x, ihi.y - ilo.y, ihi.z - ilo.z };
-				int          ax[3] = { 0, 1, 2 };  // its axes, longest first
-				std::sort(ax, ax + 3, [&](int a, int b) { return ext[a] > ext[b]; });
-				const auto& sz = w.ingot();  // along (y), across (x), up (z): metres
-				V           e[3]{};
-				e[ax[0]] = { 0, 1, 0 }, e[ax[1]] = { 1, 0, 0 }, e[ax[2]] = { 0, 0, 1 };
-				hf::M3 mi = hf::M3::Cols(e[0], e[1], e[2]);  // its mesh's axes to the work's
-				if (mi.Col(0).Cross(mi.Col(1)).Dot(mi.Col(2)) < 0) {
-					mi = hf::M3::Cols(e[0] * (ax[1] == 0 ? -1.0 : 1.0), e[1] * (ax[1] == 1 ? -1.0 : 1.0), e[2] * (ax[1] == 2 ? -1.0 : 1.0));
-				}
-				const double want[3] = { sz[0], sz[1], sz[2] };
-				double       f[3];
-				for (int k = 0; k < 3; ++k) {
-					const int slot = k == ax[0] ? 0 : k == ax[1] ? 1 : 2;
-					f[k] = want[slot] / std::max(1e-3, ext[k] * kS) * ps.s;
-				}
-				const hf::M3 R = toLab * mi;
-				const V      c{ (ilo.x + ihi.x) / 2, (ilo.y + ihi.y) / 2, (ilo.z + ihi.z) / 2 };
-				const V      off = R * V{ c.x * f[0], c.y * f[1], c.z * f[2] };
-				const Vec3   at = ToLab(ps.p);
-				Scene::Place(P.ingot, { at.x - off.x, at.y - off.y, at.z - off.z }, [&] {
-					const auto q = R.ToQuat();
-					return Quat{ q.w, q.x, q.y, q.z };
-				}(),
-					1.0f);
-				Scene::Stretch(P.ingot, static_cast<float>(f[0]), static_cast<float>(f[1]), static_cast<float>(f[2]));
-				Scene::Hide(P.ingot, false);
-				Scene::Hide(P.item, true);
-				auto& lk = Scene::LookOf(P.ingot);
-				lk.cookMode = 5;
-				lk.cook[0] = static_cast<float>(w.meanHeat());
-				lk.edge[0] = lk.edge[1] = 1;
-				lk.edge[4] = -10, lk.edge[5] = 10, lk.edge[6] = -10, lk.edge[7] = 10;
-				lk.edge[8] = static_cast<float>(w.scaleLook()), lk.edge[9] = 1.0f;
-				const V    ex = toLab * V{ 1, 0, 0 } * (kS / ps.s), ey = toLab * V{ 0, 1, 0 } * (kS / ps.s), ez = toLab * V{ 0, 0, 1 } * (kS / ps.s);
-				const Vec3 o = ToLab(ps.p);
-				lk.cookRef[0] = static_cast<float>(o.x), lk.cookRef[1] = static_cast<float>(o.y), lk.cookRef[2] = static_cast<float>(o.z);
-				for (int k = 0; k < 3; ++k) {
-					const V& a = k == 0 ? ex : k == 1 ? ey : ez;
-					lk.edge[12 + k * 4] = static_cast<float>(a.x), lk.edge[13 + k * 4] = static_cast<float>(a.y), lk.edge[14 + k * 4] = static_cast<float>(a.z);
-				}
-				return;
-			}
-			if (P.ingot >= 0) {
-				Scene::Hide(P.ingot, true);
 			}
 			const auto& now = w.now();
 			const auto& nrm = w.nowNrm();
@@ -910,7 +753,7 @@ namespace Smith
 			RE::BSEventNotifyControl ProcessEvent(const RE::ItemCrafted::Event* a_e, RE::BSTEventSource<RE::ItemCrafted::Event>*) override
 			{
 				auto* obj = a_e && a_e->item ? a_e->item->As<RE::TESBoundObject>() : nullptr;
-				if (!obj || !(obj->IsWeapon() || obj->IsArmor()) || !Config::Get().enabled) {
+				if (!obj || !obj->IsWeapon() || !Config::Get().enabled) {
 					return RE::BSEventNotifyControl::kContinue;
 				}
 				// (a frame later: the item's in the pack by then, and the menu's done with the crafting)

@@ -51,14 +51,13 @@ namespace Menu
 			Changed(UI::Checkbox(L("Ask each time").c_str(), &v.ask));
 			Hint("After each item: Quick (the game's own) or Forge by Hand. Off: always by hand.");
 			Changed(UI::Checkbox(L("Swords, daggers and greatswords").c_str(), &v.weapons));
-			Changed(UI::Checkbox(L("Armor and shields").c_str(), &v.armor));
-			Hint("What's forged by hand. Everything else (bows, axes, maces, jewelry, leather) is the game's own.");
+			Hint("What's forged by hand: melee weapons with a blade. Everything else (bows, axes, maces, armor) is the game's own.");
 			UI::SeparatorText(L("What it earns").c_str());
 			Changed(UI::SliderFloat(L("Crude").c_str(), &v.crude, -50.0f, 0.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Fine").c_str(), &v.fine, 0.0f, 50.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Superb").c_str(), &v.superb, 0.0f, 75.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Masterwork").c_str(), &v.masterwork, 0.0f, 100.0f, "%.0f%%"));
-			Hint("The item's damage or armor rating at each quality, on top of the game's own. Plain is the game's own item.");
+			Hint("The weapon's damage at each quality, on top of the game's own. Plain is the game's own weapon.");
 			UI::SeparatorText(L("Controls and sound").c_str());
 			Changed(UI::SliderFloat(L("Mouse speed").c_str(), &v.mouseSpeed, 0.2f, 3.0f, "%.2f"));
 			Changed(UI::SliderFloat(L("Stick speed").c_str(), &v.stickSpeed, 0.2f, 3.0f, "%.2f"));

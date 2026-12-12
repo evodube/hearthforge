@@ -26,7 +26,7 @@ for f in sorted(list((root / "src" / "plugin").glob("*.cpp")) + list((root / "sr
 sim = (root / "src" / "sim" / "Forge.cpp").read_text(encoding="utf-8")
 for m in re.finditer(lit, sim):
     s = m.group(1)
-    if re.fullmatch(r"[a-z0-9_]+", s) or re.match(r"(Weap|Armor|DLC)", s) or "%" in s or s.startswith("<b>") and False:
+    if re.fullmatch(r"[a-z0-9_]+", s) or re.match(r"(Weap|DLC)", s) or "%" in s or s.startswith("<b>") and False:
         continue
     if re.search(r"[A-Z]", s) or " " in s:
         add(s)

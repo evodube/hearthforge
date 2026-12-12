@@ -6,9 +6,7 @@ namespace EspIds
 	inline constexpr const char* kPlugin = "Hearthforge.esp";
 	inline constexpr int kSlots = 512;
 	inline constexpr int kFirstBlock = 384;  // (slots past it in the second block)
-	// a slot's forms (local to the plugin): the weapon, its tempering recipe, the armor, its tempering recipe
+	// a slot's forms (local to the plugin): the weapon and its tempering recipe
 	inline constexpr RE::FormID WeaponId(int a_k) { return a_k < kFirstBlock ? 0x800 + a_k : 0xE00 + (a_k - kFirstBlock); }
 	inline constexpr RE::FormID WeaponTemperId(int a_k) { return a_k < kFirstBlock ? 0x980 + a_k : 0xE80 + (a_k - kFirstBlock); }
-	inline constexpr RE::FormID ArmorId(int a_k) { return a_k < kFirstBlock ? 0xB00 + a_k : 0xF00 + (a_k - kFirstBlock); }
-	inline constexpr RE::FormID ArmorTemperId(int a_k) { return a_k < kFirstBlock ? 0xC80 + a_k : 0xF80 + (a_k - kFirstBlock); }
 }

@@ -12,10 +12,9 @@
 
 // The forging's rules, as the preview plays them: plain C++, no game code (tests/forge_test.cpp plays it by script).
 //
-// Everything is read from the item, nothing is set per item: its mesh, its weapon type or body slot, its material
-// keyword and its damage or armor rating. A blade starts as a billet (its own steel, short and thick) and is drawn out,
-// then each edge bevelled, then quenched; armor starts as an ingot (the piece's own metal) drawn out to a rough piece,
-// raised to its shape and planished smooth. One heat a pass: bring it up in the fire, take it to the anvil, strike the
+// Everything is read from the item, nothing is set per item: its mesh, its weapon type, its material
+// keyword and its damage. Melee weapons only: a blade starts as a billet (its own steel, short and thick) and is drawn
+// out, then each edge bevelled, then quenched. One heat a pass: bring it up in the fire, take it to the anvil, strike the
 // glowing mark while the hammer is up, back to the fire. The work is judged at the end: Crude, Plain, Fine, Superb or
 // Masterwork.
 //
@@ -135,7 +134,7 @@ namespace hf
 		double                                    overall = 0.0;
 		std::vector<std::pair<std::string, double>> rows;  // what it was judged on (English), 0..1
 		std::string                               verdict;
-		double                                    stat0 = 0, stat1 = 0;  // the item's damage or armor before and after
+		double                                    stat0 = 0, stat1 = 0;  // the item's damage before and after
 	};
 
 	// The gauge and the help line, as the preview's HUD has them (English: the plugin translates)
@@ -155,10 +154,8 @@ namespace hf
 		Forge();
 
 		// The item. A blade's parts are in its canonical frame (metres: x across it, y toward the tip, z through it), the
-		// blade running y0 to y1 (what's short of y0 is the hilt); armor's are in the world's axes (the game's turned y
-		// up, metres), with the body slot (30 head, 32 body, 33 hands, 37 feet, 39 shield). False: nothing to work on it.
+		// blade running y0 to y1 (what's short of y0 is the hilt). False: nothing to work on it.
 		bool BuildBlade(std::vector<Part> a_parts, double a_y0, double a_y1, double a_zc, const Metal& a_metal);
-		bool BuildArmor(std::vector<Part> a_parts, int a_slot, const Metal& a_metal);
 		void Start();  // By Hand: to the fire
 
 		// every frame: the pointer (pixels) and what's held (the left button, the controller's trigger)
@@ -173,7 +170,6 @@ namespace hf
 
 		// what's drawn: the work's own vertices now (its frame), and where it is
 		Phase                            phase() const { return m_phase; }
-		bool                             isArmor() const { return m_armor; }
 		const std::vector<Part>&         parts() const { return m_parts; }
 		const std::vector<std::vector<float>>& now() const { return m_now; }   // positions a part
 		const std::vector<std::vector<float>>& nowNrm() const { return m_nowN; }  // normals a part (computed)
@@ -181,15 +177,10 @@ namespace hf
 		bool                             hiltShown() const { return m_hiltShown; }
 		bool                             polished() const { return m_polish >= 1.0; }
 		const Pose&                      pose() const { return m_pose; }
-		const M3&                        frameR() const { return m_R; }  // armor: world axes -> the work's
-		const V&                         frameC() const { return m_C; }
-		// the work's heat in cells over its own frame, for its glow: nx across, ny along (blade 1 x S, armor Rx x Ry);
+		// the work's heat in cells over its own frame, for its glow: nx across, ny along (1 x S);
 		// the frame's origin and its two axes (local, each over its length: x 0..1 across, y 0..1 along)
 		void HeatGrid(int& a_nx, int& a_ny, std::array<float, 12>& a_cells, V& a_o, V& a_x, V& a_y) const;
 		double                           scaleLook() const { return m_scaleLook; }  // the scale on it (1 raw, 0 cleaned)
-		// armor not yet struck: still the ingot (drawn as the recipe's own ingot), the size it is (along, across, up)
-		bool                             untouched() const;
-		const std::array<double, 3>&     ingot() const { return m_ingot; }
 		double                           meanHeat() const;
 		double                           fire() const { return m_fire; }
 		double                           pumpVis() const { return m_pumpVis; }
@@ -203,7 +194,7 @@ namespace hf
 		// the camera (the world), its look-around already in it
 		const V&                         camPos() const { return m_camPos; }
 		const V&                         camLook() const { return m_camLookShaken; }
-		// the tools: the hammer (shown at the anvil) and the tongs (gripping the tang, or the ingot's end)
+		// the tools: the hammer (shown at the anvil) and the tongs (gripping the tang)
 		bool                             hammerShown() const { return m_phase == Phase::Forge; }
 		Pose                             hammerPose() const;
 		bool                             tongsShown() const { return m_phase != Phase::Result && m_phase != Phase::Ask; }
@@ -218,15 +209,11 @@ namespace hf
 		const char*                      passName(int a_k) const;
 		int                              heats() const { return m_heats; }
 		int                              par() const { return m_par; }
-		int                              slot() const { return m_slot; }
-		double                           size() const { return m_size; }
-		const V&                         showFace() const { return m_sF; }
-		const V&                         showUp() const { return m_sU; }
 		const Metal&                     metal() const { return m_metal; }
 		bool                             forQuench() const { return m_forQuench; }
 		double                           t() const { return m_t; }
 		std::string                      Describe() const;  // for the log: what was read from the mesh
-		void                             SetCardTop(double a_px) { m_cardTop = a_px; }  // the result card's top (pixels): the piece is shown above it
+		void                             SetCardTop(double a_px) { m_cardTop = a_px; }  // the result card's top (pixels): the blade is shown above it
 
 		// for the tests
 		double shapeProgress() const;
@@ -255,13 +242,9 @@ namespace hf
 		void   Morph();
 		void   Normals();
 		void   PickMark();
-		void   PickMarkArmor();
 		int    CurMark();
 		V      MarkLocal(int i, int pass);
-		V      ArmorMark(int i) const;
 		V      VPos(int pi, int v) const;
-		double UnderAt(const V& p) const;
-		bool   SeenFromForge(const V& m, const V& anchor);
 		double SlideOut() const;
 		Pose   PoseHeat() const;
 		Pose   PoseAnvil();
@@ -279,9 +262,6 @@ namespace hf
 		Ray    PointerRay() const;
 		bool   MarkOnScreen(int k, double& x, double& y, double& r, V& world);
 		void   Strike();
-		void   StrikeArmor(const V& local, const V& world, double f, int q);
-		double MeanHeatNear(const V& p) const;
-		void   FinishArmor();
 		void   QuenchScores(double& heatK, double& timing, double& straight, double& total) const;
 		bool   RayWork(const Ray& a_localRay, V& a_hit) const;  // the nearest of the work's drawn triangles
 		void   Flash(const std::string& a_text, const std::string& a_colour = "", double a_t = 1.4);
@@ -295,11 +275,10 @@ namespace hf
 		std::vector<Event> m_events;
 
 		// what was read from the mesh
-		bool                            m_armor = false;
 		Metal                           m_metal;
 		std::vector<Part>               m_parts;
 		std::vector<std::vector<float>> m_now, m_nowN;
-		int                             m_S = 4;  // marks a pass (cells, for armor)
+		int                             m_S = 4;  // marks a pass
 		std::vector<double>             m_heat, m_burn;
 		double                          m_warp = 0, m_polish = 0, m_scaleLook = 1;
 		bool                            m_dirty = true;
@@ -322,33 +301,17 @@ namespace hf
 		mutable std::vector<double>     m_yc;
 		mutable std::vector<double>     m_ysig;
 		bool                            m_hiltShown = false;
-		// armor
-		struct ArmorPart
-		{
-			std::vector<float>        orig, sheet, block, nrm0, dent;
-			std::vector<std::int16_t> CI;
-			std::vector<float>        CW;
-		};
-		std::vector<ArmorPart>          m_ap;
-		std::vector<double>             m_flat, m_raise, m_plan;
-		std::vector<std::vector<std::array<double, 3>>> m_reps;  // a cell's marks: part, vertex, height
-		int                             m_Rx = 2, m_Ry = 3, m_slot = 32, m_loops = 0;
-		M3                              m_R;
-		V                               m_C, m_sF{ 0, 1, 0 }, m_sU{ 0, 0, 1 };
-		double                          m_Lx = 0.3, m_Ly = 0.4, m_size = 0.4;
-		std::array<double, 3>           m_ingot{};
 
 		// the play
 		Phase  m_phase = Phase::Ask;
 		double m_t = 0;
 		double m_sw = 1920, m_sh = 1080, m_mx = 960, m_my = 540, m_lastMx = 960, m_lastMy = 540;
 		bool   m_held = false, m_leaving = false, m_forQuench = false, m_flipped = false, m_between = false;
-		int    m_pass = 0, m_heats = 0, m_active = -1, m_repK = 0;
+		int    m_pass = 0, m_heats = 0, m_active = -1;
 		double m_slide = -0.07, m_fire = 0, m_pumpT = 0, m_pumpVis = 0, m_bellowsAt = -9, m_ready = 1, m_jit = 0;
 		bool   m_pumping = false, m_wasPumping = false;
-		bool   m_haveAnchorY = false, m_haveAnchorA = false;
+		bool   m_haveAnchorY = false;
 		double m_anchorY = 0;
-		V      m_anchorA;
 		int    m_blows = 0, m_cold = 0, m_offHits = 0;
 		double m_blowScore = 0, m_returnAt = 0, m_finishAt = 0;
 		double m_quenchDepth = 0, m_plungedAt = -1, m_plungeHeat = 0, m_quenchOut = -1, m_outHeat = 1, m_agit = 0, m_quenchTime = 0, m_steam = 0;
