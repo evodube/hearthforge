@@ -23,6 +23,7 @@ namespace hf
 		constexpr double kHeatScale = 1.6;
 		constexpr double kSlideDeep = 0.09, kSlideRest = -0.07;
 		constexpr double kPumpF = 0.45;  // strokes a second while held
+		constexpr double kDrawBlows = 2;  // the first pass (the ingot drawn out) takes twice the blows a mark, and its heat lasts as long
 
 		struct PassDef
 		{
@@ -1782,7 +1783,7 @@ namespace hf
 	void Forge::StepForge(double dt)
 	{
 		for (int i = 0; i < m_S; ++i) {  // a heat lasts a pass worked steadily; bigger work holds it longer
-			m_heat[i] -= (m_heat[i] - 0.04) * (1 - std::exp(-dt * m_metal.cool * 0.3 / (1.6 * m_S + 6)));
+			m_heat[i] -= (m_heat[i] - 0.04) * (1 - std::exp(-dt * m_metal.cool * 0.3 / (1.6 * m_S + 6) / (m_pass == 0 ? kDrawBlows : 1)));
 		}
 		m_ready = std::min(1.0, m_ready + dt / 0.42);
 	}
@@ -1915,7 +1916,7 @@ namespace hf
 			return;
 		}
 		static constexpr double kBase[4] = { 0.5, 0.36, 0.18, 0.12 };
-		const double base = kBase[q], lo = m_metal.lo;
+		const double base = kBase[q] / (m_pass == 0 ? kDrawBlows : 1), lo = m_metal.lo;
 		const int    bi = CurMark();
 		auto&        arr = PassArr(m_pass);
 		double       h, hf;
