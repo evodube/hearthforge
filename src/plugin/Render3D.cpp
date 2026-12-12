@@ -69,6 +69,9 @@ cbuffer Object : register(b1)
 	float4 edgeP[6];    // 12 points along its edge, heel to tip (x, y in that plane)
 	float4 faceA[8];    // a mace's or warhammer's faces (edgeO.w minus how many): where (xyz), w how far behind it the colour reaches
 	float4 faceB[8];    // which way it faces (xyz), w how far round it (negative: a face, only what faces its way)
+	float4 fxA;         // the game's effect meshes (the forge's flames): base colour (linear), w its alpha / palette row
+	float4 fxB;         // x colour scale (times the bellows' boost), y palette colour, z palette alpha, w vertex alpha
+	float4 glowC;       // a glow map's colour (rgb, linear), w on (an effect mesh: -1 drawn opaque, no blending)
 };
 cbuffer Sprite : register(b3)
 {
@@ -83,6 +86,8 @@ TextureCube  texEnv     : register(t2);
 Texture2D    texEnvMask : register(t3);
 Texture2D    texFlesh   : register(t5);
 Texture2D    texShadow  : register(t4);
+Texture2D    texGlow    : register(t10);  // a glow map (the forge's hot coals)
+Texture2D    texPal     : register(t11);  // an effect's palette (greyscale to colour)
 SamplerState smpWrap    : register(s0);
 SamplerComparisonState smpShadow : register(s1);
 
@@ -92,6 +97,7 @@ struct VSIn
 	float2 uv  : TEXCOORD0;
 	float4 nrm : NORMAL;
 	float4 tan : TANGENT;
+	float4 col : COLOR;
 };
 struct VSOut
 {
@@ -102,6 +108,7 @@ struct VSOut
 	float3 t     : TEXCOORD3;
 	float3 b     : TEXCOORD4;
 	float3 opos  : TEXCOORD5;  // its own space, at world size (for its lumps, crust, flour)
+	float4 col   : TEXCOORD6;  // its vertex colour (the game's effect meshes)
 };
 
 float3 ToWorldDir(float3 v) { return float3(dot(rot0.xyz, v), dot(rot1.xyz, v), dot(rot2.xyz, v)); }
@@ -125,6 +132,7 @@ VSOut VSMain(VSIn i)
 	o.t = ToWorldDir((i.tan.xyz * 2 - 1) * scale3.xyz);
 	o.b = ToWorldDir(float3(i.pos.w, i.nrm.w * 2 - 1, i.tan.w * 2 - 1) * scale3.xyz);
 	o.opos = i.pos.xyz * scale3.xyz * posScale.w;
+	o.col = i.col;
 	return o;
 }
 
@@ -588,12 +596,33 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		env *= 1 - 0.85 * scaleOn;
 	}
 	float3 col = albedo * light + sp + env + emissive.rgb + hotGlow;
+	if (glowC.w > 0.5) {  // its glow map, lit from within (the forge's hot coals)
+		col += Lin(texGlow.Sample(smpWrap, i.uv).rgb) * glowC.rgb;
+	}
 	if (fogC.w > 0) {
 		// the night closing in with distance (the preview's fog)
 		float dc = length(camPos.xyz - i.wpos) * fogC.w;
 		col = lerp(fogC.rgb, col, exp(-dc * dc));
 	}
 	return float4(col * alpha, alpha);
+}
+
+// the game's effect meshes, as the preview draws them (the forge's flames, its glow, its embers): the texture's green
+// through the palette (its row the base colour's alpha), the base colour and its scale, the vertex colour and alpha;
+// unlit, no fog. Out premultiplied (drawn added or blended by the shape's own blending)
+float4 PSGameFx(VSOut i) : SV_Target
+{
+	float4 t = texDiffuse.Sample(smpWrap, i.uv);
+	t.rgb = Lin(t.rgb);
+	float4 q = texPal.Sample(smpWrap, float2(clamp(t.g, 0.01, 0.99), clamp(fxA.w, 0.02, 0.98)));
+	q.rgb = Lin(q.rgb);
+	float3 vc = Lin(i.col.rgb);
+	float3 c = fxA.rgb * (fxB.y > 0.5 ? q.rgb : t.rgb) * vc;
+	float  a = fxB.z > 0.5 ? q.a : t.a * fxA.w;
+	if (fxB.w > 0.5) a *= i.col.a;
+	a = saturate(a);
+	if (glowC.w < -0.5) return float4(c * fxB.x, 1);  // (no blending: as it is)
+	return float4(c * fxB.x * a, a);
 }
 
 )"
@@ -1105,6 +1134,9 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			float         glass[4];
 			float         edge[36];
 			float         faces[64];
+			float         fxA[4];
+			float         fxB[4];
+			float         glowC[4];
 		};
 		struct CBSprite
 		{
@@ -1327,7 +1359,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			if (!vs("VSMain", &g_vs, true) || !vs("VSShadow", &g_vsShadow, false) || !vs("VSShadowCut", &g_vsShadowCut, false) || !vs("VSFull", &g_vsFull, false) || !vs("VSSprite", &g_vsSprite, false) ||
 				!ps("PSMain", &g_ps) || !ps("PSCut", &g_psCut) || !ps("PSSolid", &g_psSolid) || !ps("PSParity", &g_psParity) || !ps("PSParityBack", &g_psParityBack) || !ps("PSShadowCut", &g_psShadowCut) || !ps("PSSprite", &g_psSprite) || !ps("PSDown", &g_psDown) || !ps("PSBlur", &g_psBlur) || !ps("PSAverage", &g_psAverage) || !ps("PSBack", &g_psBack) ||
 				!ps("PSComposite", &g_psComposite) || !ps("PSFx", &g_psFx) || !ps("PSBright", &g_psBright) || !ps("PSDown5", &g_psDown5) || !ps("PSUp", &g_psUp) ||
-				!ps("PSCompositeFx", &g_psCompositeFx)) {
+				!ps("PSCompositeFx", &g_psCompositeFx) || !ps("PSGameFx", &g_psGameFx)) {
 				return false;
 			}
 			{
@@ -1360,7 +1392,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			}
 			// stand-ins for attributes a mesh doesn't have: no UV, a normal facing up, a tangent along x
 			{
-				const std::uint8_t dummy[16] = { 0, 0, 0, 0, 128, 128, 255, 128, 255, 128, 128, 128, 0, 0, 0, 0 };
+				const std::uint8_t dummy[16] = { 0, 0, 0, 0, 128, 128, 255, 128, 255, 128, 128, 128, 255, 255, 255, 255 };  // (no colour: white)
 				D3D11_BUFFER_DESC  d{};
 				d.ByteWidth = sizeof(dummy);
 				d.Usage = D3D11_USAGE_IMMUTABLE;
@@ -1632,7 +1664,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			}
 			const auto flags = static_cast<std::uint16_t>(a_desc >> 44);
 			const bool full = FullPrecision(a_desc);
-			D3D11_INPUT_ELEMENT_DESC e[4]{};
+			D3D11_INPUT_ELEMENT_DESC e[5]{};
 			e[0] = { "POSITION", 0, full ? DXGI_FORMAT_R32G32B32A32_FLOAT : DXGI_FORMAT_R16G16B16A16_FLOAT, 0, AttrOffset(a_desc, 0), D3D11_INPUT_PER_VERTEX_DATA, 0 };
 			e[1] = (flags & (1 << 1)) ? D3D11_INPUT_ELEMENT_DESC{ "TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, AttrOffset(a_desc, 1), D3D11_INPUT_PER_VERTEX_DATA, 0 }
 			                          : D3D11_INPUT_ELEMENT_DESC{ "TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 };
@@ -1640,8 +1672,10 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			                          : D3D11_INPUT_ELEMENT_DESC{ "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 4, D3D11_INPUT_PER_VERTEX_DATA, 0 };
 			e[3] = (flags & (1 << 4)) ? D3D11_INPUT_ELEMENT_DESC{ "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, AttrOffset(a_desc, 4), D3D11_INPUT_PER_VERTEX_DATA, 0 }
 			                          : D3D11_INPUT_ELEMENT_DESC{ "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 8, D3D11_INPUT_PER_VERTEX_DATA, 0 };
+			e[4] = (flags & (1 << 5)) ? D3D11_INPUT_ELEMENT_DESC{ "COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, AttrOffset(a_desc, 5), D3D11_INPUT_PER_VERTEX_DATA, 0 }
+			                          : D3D11_INPUT_ELEMENT_DESC{ "COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 };
 			ID3D11InputLayout* il = nullptr;
-			if (FAILED(g_dev->CreateInputLayout(e, 4, g_vsCode.data(), g_vsCode.size(), &il))) {
+			if (FAILED(g_dev->CreateInputLayout(e, 5, g_vsCode.data(), g_vsCode.size(), &il))) {
 				spdlog::warn("Lab renderer: no input layout for vertex format {:016X}", a_desc);
 			}
 			g_layouts[a_desc] = il;
@@ -1964,7 +1998,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			static const std::pair<const char*, const char*> kAll[] = { { "VSMain", "vs_5_0" }, { "VSShadow", "vs_5_0" }, { "VSShadowCut", "vs_5_0" }, { "VSFull", "vs_5_0" }, { "PSAverage", "ps_5_0" },
 				{ "VSSprite", "vs_5_0" }, { "PSMain", "ps_5_0" }, { "PSCut", "ps_5_0" }, { "PSSolid", "ps_5_0" }, { "PSParity", "ps_5_0" }, { "PSParityBack", "ps_5_0" },
 				{ "PSShadowCut", "ps_5_0" }, { "PSSprite", "ps_5_0" }, { "PSDown", "ps_5_0" }, { "PSBlur", "ps_5_0" }, { "PSBack", "ps_5_0" }, { "PSComposite", "ps_5_0" },
-				{ "VSFx", "vs_5_0" }, { "PSFx", "ps_5_0" }, { "PSBright", "ps_5_0" }, { "PSDown5", "ps_5_0" }, { "PSUp", "ps_5_0" }, { "PSCompositeFx", "ps_5_0" } };
+				{ "VSFx", "vs_5_0" }, { "PSFx", "ps_5_0" }, { "PSBright", "ps_5_0" }, { "PSDown5", "ps_5_0" }, { "PSUp", "ps_5_0" }, { "PSCompositeFx", "ps_5_0" }, { "PSGameFx", "ps_5_0" } };
 			for (const auto& [e, t] : kAll) {
 				auto* b = CompileNow(e, t);
 				std::lock_guard lk(g_preMtx);
@@ -2494,6 +2528,12 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			ob.hollow2[1] = it.unlit ? 1.0f : 0.0f;
 			ob.hollow2[2] = it.decal ? 1.0f : 0.0f;
 			ob.hollow2[3] = it.normalScale;
+			std::memcpy(ob.fxA, it.fxA, sizeof(ob.fxA));
+			std::memcpy(ob.fxB, it.fxB, sizeof(ob.fxB));
+			for (int k = 0; k < 3; ++k) {
+				ob.glowC[k] = it.glowColor[k];
+			}
+			ob.glowC[3] = it.gameFx == 3 ? -1.0f : it.glow ? 1.0f : 0.0f;
 			Upload(c, g_cbObject, ob);
 			return true;
 		};
@@ -2509,7 +2549,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			c->VSSetShader(g_vsShadow, nullptr, 0);
 			c->PSSetShader(nullptr, nullptr, 0);
 			for (const auto& it : g_frame.items) {
-				if (!it.blend && it.shadow && bindMesh(it)) {
+				if (!it.blend && it.shadow && !it.gameFx && bindMesh(it)) {
 					const bool cut = HasClips(it);
 					c->VSSetShader(cut ? g_vsShadowCut : g_vsShadow, nullptr, 0);
 					c->PSSetShader(cut ? g_psShadowCut : nullptr, nullptr, 0);
@@ -2534,11 +2574,12 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 				c->OMSetBlendState(a_blend ? g_bsPremul : g_bsOpaque, nullptr, 0xFFFFFFFF);
 				c->OMSetDepthStencilState(a_blend ? g_dsRead : g_dsOn, 0);
 				for (const auto& it : g_frame.items) {
-					if (it.blend != a_blend || it.flesh[3] > 3.5f || it.glass[3] > 0.5f || !bindMesh(it)) {
-						continue;  // (a cut piece's face is drawn after, with its stencil; the glass last of all)
+					if (it.blend != a_blend || it.flesh[3] > 3.5f || it.glass[3] > 0.5f || it.gameFx || !bindMesh(it)) {
+						continue;  // (a cut piece's face is drawn after, with its stencil; the glass last of all; the game's effects after)
 					}
 					ID3D11ShaderResourceView* t[4] = { it.diffuse, it.normal, it.env, it.envMask };
 					c->PSSetShaderResources(0, 4, t);
+					c->PSSetShaderResources(10, 1, &it.glow);
 					c->PSSetShaderResources(5, 1, &it.fleshTex);
 					const float fm = it.flesh[3];  // 1-2 cut faces from the mesh's inside, 3 skin with flesh inside
 					c->PSSetShader((fm > 0.5f && fm < 2.5f) ? g_psCut : g_ps, nullptr, 0);
@@ -2578,6 +2619,27 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			}
 			c->PSSetShader(g_ps, nullptr, 0);
 			drawPass(true);
+			// the game's effect meshes (the forge's flames, glow and embers): the opaque ones, then the blended, then
+			// the added, each by its own blending
+			if (g_psGameFx) {
+				c->PSSetShader(g_psGameFx, nullptr, 0);
+				for (const int mode : { 3, 2, 1 }) {
+					c->OMSetBlendState(mode == 3 ? g_bsOpaque : mode == 2 ? g_bsPremul : g_bsAdd, nullptr, 0xFFFFFFFF);
+					c->OMSetDepthStencilState(mode == 3 ? g_dsOn : g_dsRead, 0);
+					for (const auto& it : g_frame.items) {
+						if (it.gameFx != mode || !bindMesh(it)) {
+							continue;
+						}
+						ID3D11ShaderResourceView* t[1] = { it.diffuse };
+						c->PSSetShaderResources(0, 1, t);
+						c->PSSetShaderResources(11, 1, &it.palette);
+						c->DrawIndexed(it.indexCount, 0, 0);
+					}
+				}
+				ID3D11ShaderResourceView* none2[2]{};
+				c->PSSetShaderResources(10, 2, none2);
+				c->PSSetShader(g_ps, nullptr, 0);
+			}
 			// the glass, over all else: every far wall, then every near wall
 			c->OMSetBlendState(g_bsPremul, nullptr, 0xFFFFFFFF);
 			c->OMSetDepthStencilState(g_dsRead, 0);

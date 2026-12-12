@@ -54,6 +54,22 @@ namespace Scene
 		bool  water = false;
 		ID3D11ShaderResourceView* waterNormal = nullptr;
 		float normalScale = 0.0f;  // 0: as the map has it
+		// the game's effect shapes drawn too (flames, glow, embers), as the game's effect shader draws them: the
+		// texture through its palette, base colour, vertex colour, the shape's own blending; their colour scaled by
+		// the boost (the blended and added ones, the opaque ones)
+		bool  gameFx = false;
+		float fxBoost[2]{ 1, 1 };
+		float fxScroll = 0.0f;  // (a shape the mesh doesn't animate: its texture scrolled by name as the preview, by this time)
+		// glow-mapped shapes (the forge's hot iron): lit from within by this colour (all 0: the material's own emissive)
+		float glowColor[3]{};
+		// a shape's animated values, as its mesh's own animation has them now (by its name, lower case; NaN: as it is)
+		struct ShapeAnim
+		{
+			std::string shape;
+			float       uOff = NAN, vOff = NAN, alpha = NAN;
+			float       rgb[3]{ NAN, NAN, NAN };
+		};
+		std::vector<ShapeAnim> anims;
 		float edge[36]{};          // a blade's edge for its heat colours (see Render3D::Item::edge)
 		float faces[64]{};         // a mace's or warhammer's faces for theirs (see Render3D::Item::faces)
 	};
@@ -68,6 +84,7 @@ namespace Scene
 	void  Remove(Id a_id);
 	void  RemoveAll();
 	bool  Valid(Id a_id);
+	RE::NiAVObject* Model(Id a_id);  // the mesh's own root (under the node it's moved by): its own animation, its parts
 	// A texture swap, as a form's alternate textures give it: the shape named a_shape (or the a_index-th, if no name)
 	// wears these instead of its own
 	// Leaves out the mesh's parts whose names hold any of these (lower case): drawn and measured without them

@@ -1204,6 +1204,19 @@ namespace Scene
 
 	bool Valid(Id a_id) { return a_id >= 0 && a_id < static_cast<int>(g_props.size()) && g_props[a_id].used; }
 
+	RE::NiAVObject* Model(Id a_id)
+	{
+		if (!Valid(a_id) || !g_props[a_id].node) {
+			return nullptr;
+		}
+		auto* holder = g_props[a_id].node->AsNode();
+		if (!holder) {
+			return nullptr;
+		}
+		auto& kids = holder->GetChildren();
+		return kids.empty() ? nullptr : kids[0].get();
+	}
+
 	void Remove(Id a_id)
 	{
 		if (!Valid(a_id)) {
@@ -2574,12 +2587,14 @@ namespace Scene
 				auto* prop = gd.shaderProperty.get();
 				auto* lit = prop ? netimmerse_cast<RE::BSLightingShaderProperty*>(prop) : nullptr;
 				auto* mat = lit ? static_cast<RE::BSLightingShaderMaterialBase*>(lit->material) : nullptr;
-				// relaxed: a part with an effect shader is drawn too, by its own texture
-				auto* efp = !mat && p.relaxed && prop ? netimmerse_cast<RE::BSEffectShaderProperty*>(prop) : nullptr;
+				// relaxed: a part with an effect shader is drawn too, by its own texture (gameFx: as the game draws it)
+				auto* efp = !mat && (p.relaxed || p.look.gameFx) && prop ? netimmerse_cast<RE::BSEffectShaderProperty*>(prop) : nullptr;
 				auto* efm = efp ? static_cast<RE::BSEffectShaderMaterial*>(efp->material) : nullptr;
+				// still water (a trough's): drawn with the look's water
+				const bool waterShape = !mat && !efm && p.look.water && prop && netimmerse_cast<RE::BSWaterShaderProperty*>(prop);
 				Buffers bufs;
 				(void)rd;
-				if ((!mat && !efm) || !BuffersOf(a_geo, bufs)) {
+				if ((!mat && !efm && !waterShape) || !BuffersOf(a_geo, bufs)) {
 					return RE::BSVisit::BSVisitControl::kContinue;
 				}
 				Render3D::Item it;
@@ -2685,7 +2700,7 @@ namespace Scene
 					}
 				}
 				auto* set = mat ? mat->textureSet.get() : nullptr;
-				it.diffuse = mat ? SrvOf(mat->diffuseTexture.get()) : SrvOf(efm->sourceTexture.get());
+				it.diffuse = mat ? SrvOf(mat->diffuseTexture.get()) : efm ? SrvOf(efm->sourceTexture.get()) : nullptr;
 				if (!it.diffuse && set) {
 					it.diffuse = SrvOfPath(set->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse));
 				}
@@ -2729,6 +2744,22 @@ namespace Scene
 					it.specScale = specular ? mat->specularColorScale : 0.0f;
 					it.gloss = mat->specularPower;
 					it.alpha = mat->materialAlpha;
+					// a glow map (the forge's hot iron): lit from within, by the look's colour or the material's own
+					if (mat->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap) {
+						auto* gm = static_cast<RE::BSLightingShaderMaterialGlowmap*>(mat);
+						it.glow = SrvOf(gm->glowTexture.get());
+						if (!it.glow && set) {
+							it.glow = SrvOfPath(set->GetTexturePath(RE::BSTextureSet::Texture::kGlowMap));
+						}
+						const auto& gc = p.look.glowColor;
+						if (gc[0] > 0.0f || gc[1] > 0.0f || gc[2] > 0.0f) {
+							std::memcpy(it.glowColor, gc, sizeof(it.glowColor));
+						} else if (lit->emissiveColor) {
+							it.glowColor[0] = lit->emissiveColor->red * lit->emissiveMult;
+							it.glowColor[1] = lit->emissiveColor->green * lit->emissiveMult;
+							it.glowColor[2] = lit->emissiveColor->blue * lit->emissiveMult;
+						}
+					}
 				} else {
 					it.specScale = 0.0f;
 					it.gloss = 10.0f;
@@ -2783,6 +2814,64 @@ namespace Scene
 				it.decal = lit && lit->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kDecal, RE::BSShaderProperty::EShaderPropertyFlag::kDynamicDecal);
 				std::memcpy(it.hollow, lk.hollow, sizeof(it.hollow));
 				it.hollowDepth = lk.hollowDepth;
+				if (efm && lk.gameFx) {
+					// the game's effect shader: its texture's green through the palette (the row its base colour's
+					// alpha), base colour and scale, vertex colour and alpha; added, blended or opaque by the shape's
+					// own blending; animated as its mesh animates it (or scrolled by name, as the preview)
+					std::string nm = a_geo->name.c_str() ? a_geo->name.c_str() : "";
+					std::transform(nm.begin(), nm.end(), nm.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+					const Look::ShapeAnim* an = nullptr;
+					for (const auto& a : lk.anims) {
+						if (a.shape == nm) {
+							an = &a;
+						}
+					}
+					auto lin = [](float v) { return std::pow(std::clamp(v, 0.0f, 1.0f), 2.2f); };
+					float base[4] = { efm->baseColor.red, efm->baseColor.green, efm->baseColor.blue, efm->baseColor.alpha };
+					if (an) {
+						for (int k = 0; k < 3; ++k) {
+							if (!std::isnan(an->rgb[k])) {
+								base[k] = an->rgb[k];
+							}
+						}
+						if (!std::isnan(an->alpha)) {
+							base[3] = an->alpha;
+						}
+					}
+					for (int k = 0; k < 3; ++k) {
+						it.fxA[k] = lin(base[k]);
+					}
+					it.fxA[3] = base[3];
+					it.palette = SrvOf(efm->greyscaleTexture.get());
+					if (!it.palette && efm->greyscaleTexturePath.c_str() && *efm->greyscaleTexturePath.c_str()) {
+						it.palette = SrvOfPath(efm->greyscaleTexturePath.c_str());
+					}
+					using F = RE::BSShaderProperty::EShaderPropertyFlag;
+					const bool blended = it.blend;
+					it.fxB[0] = efm->baseColorScale * lk.fxBoost[blended ? 0 : 1];
+					it.fxB[1] = it.palette && efp->flags.any(F::kGrayscaleToPaletteColor) ? 1.0f : 0.0f;
+					it.fxB[2] = it.palette && efp->flags.any(F::kGrayscaleToPaletteAlpha) ? 1.0f : 0.0f;
+					it.fxB[3] = efp->flags.any(F::kVertexAlpha) ? 1.0f : 0.0f;
+					auto* ap = gd.alphaProperty.get();
+					it.gameFx = !blended ? 3 : (ap && ap->GetDestBlendMode() == RE::NiAlphaProperty::AlphaFunction::kOne) ? 1 : 2;
+					it.uv[0] = efm->texCoordScale[0].x, it.uv[1] = efm->texCoordScale[0].y;
+					it.uv[2] = efm->texCoordOffset[0].x, it.uv[3] = efm->texCoordOffset[0].y;
+					if (an && !std::isnan(an->uOff)) {
+						it.uv[2] = an->uOff;
+					}
+					if (an && !std::isnan(an->vOff)) {
+						it.uv[3] = an->vOff;
+					}
+					if (!an) {  // (not animated by its mesh: the preview's scroll by the texture's name)
+						std::string tn = efm->sourceTexturePath.c_str() ? efm->sourceTexturePath.c_str() : "";
+						std::transform(tn.begin(), tn.end(), tn.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+						const float sp = tn.find("vapor") != std::string::npos ? 0.35f : tn.find("cloud") != std::string::npos ? 0.22f : tn.find("ember") != std::string::npos ? 0.02f : 0.0f;
+						it.uv[3] -= lk.fxScroll * sp;
+					}
+					it.test = false;
+					it.shadow = false;
+					it.decal = false;
+				}
 				if (lk.water) {  // still water: the colour the look gives, a rippled normal map, nearly clear
 					it.diffuse = nullptr;
 					if (lk.waterNormal) {  // (else its own: the trough's is the game's water ripples)

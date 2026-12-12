@@ -59,6 +59,13 @@ namespace Render3D
 		float hollowDepth = 0.0f;      // down inside it, and toward its wall (0: none)
 		bool  unlit = false;           // its texture's colour as it is (times tint), no light, no fog: a sky
 		float normalScale = 0.0f;      // the normal map's strength (0: as it is)
+		// the game's effect meshes (Scene's gameFx): 1 added, 2 blended, 3 opaque (0: a lit surface)
+		int                       gameFx = 0;
+		float                     fxA[4]{};  // base colour (linear), w its alpha (and the palette's row)
+		float                     fxB[4]{};  // colour scale, palette colour, palette alpha, vertex alpha
+		ID3D11ShaderResourceView* palette = nullptr;
+		ID3D11ShaderResourceView* glow = nullptr;  // a glow map
+		float                     glowColor[3]{};
 		bool  decal = false;           // laid on another surface (the game's decal flag: moss, plaster on a wall): drawn a
 		                               // hair toward the eye, or the two flicker through each other
 		float fx[4]{};                 // lumps (unkneaded dough), flour dusted on, crust (blistered, uneven), wet glisten

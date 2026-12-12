@@ -513,7 +513,6 @@ namespace Smith
 				sp.seed = static_cast<float>(s.max * 7.1);
 				out.push_back(sp);
 			}
-			smithy::Fire(out, g_work ? g_work->fire() : 0.0);
 			Scene::SetSprites(std::move(out));
 		}
 
@@ -798,7 +797,7 @@ namespace Smith
 	void OnDataLoaded()
 	{
 		Scene::Register();
-		Scene::Preload({ smithy::kMarker, "clutter\\blacksmith\\blacksmithnovicehammer01.nif", "clutter\\blacksmith\\blacksmithnovicetongs01.nif",
+		Scene::Preload({ smithy::kForge, smithy::kAnvil, smithy::kTrough, smithy::kMarker, "clutter\\blacksmith\\blacksmithnovicehammer01.nif", "clutter\\blacksmith\\blacksmithnovicetongs01.nif",
 			"architecture\\whiterun\\wrcitywalls\\wrwallstr01.nif", "architecture\\whiterun\\wrcitywalls\\wrwallcap01.nif" });
 		static CraftWatch s_craft;
 		if (auto* src = RE::ItemCrafted::GetEventSource()) {
@@ -880,6 +879,7 @@ namespace Smith
 			w.SetCardTop(g_cardTop);
 			DrawWork();
 			DrawTools();
+			smithy::FireLook(dt, w.fire());
 			// the trough's water, stirred by the quench (as the preview, only while quenching)
 			static double s_depth = 0.0;
 			if (w.phase() == hf::Phase::Quench) {

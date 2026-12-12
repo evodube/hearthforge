@@ -624,7 +624,7 @@ namespace hf
 			hw = std::max({ hw, m_hwR[i], m_hwL[i] });
 		}
 		V c = kWater;
-		c.y = kWater.y + 0.26 - m_quenchDepth * (0.26 + hw + 0.035);
+		c.y = std::max(kWater.y + 0.26 - m_quenchDepth * (0.26 + hw + 0.035), kTroughFloor + hw);
 		r.p = c - mid;
 		return r;
 	}
