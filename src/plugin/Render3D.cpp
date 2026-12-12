@@ -58,7 +58,7 @@ cbuffer Object : register(b1)
 	float4 cookAxis;    // xyz, w mode
 	float4 cookRef;
 	float4 hollow;      // a hollow (a pot): its rim's middle, radius
-	float4 hollow2;     // x: its depth (0: none), y: unlit (a sky), z: a decal (drawn a hair toward the eye)
+	float4 hollow2;     // x: its depth (0: none), y: unlit (a sky), z: a decal (drawn a hair toward the eye), w: the normal map's strength (0: as it is)
 	float4 fx;          // x lumps (dough not yet kneaded), y flour dusted on, z crust (blistered, unevenly browned), w wet glisten
 	float4 spot;        // where flour's dusted (the board round the dough): middle, radius
 	float4 fx2;         // x a liquid's surface rippling (by how hard it boils), y fat glinting on it
@@ -496,6 +496,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		float3 t = normalize(i.t - N * dot(i.t, N));
 		float3 b = normalize(i.b - N * dot(i.b, N));
 		float3 d = nm.xyz * 2 - 1;
+		if (hollow2.w > 0) d.xy *= hollow2.w;
 		N = normalize(d.x * t + d.y * b + d.z * N);
 		mask = nm.a;
 	}
@@ -2492,6 +2493,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			ob.hollow2[0] = it.hollowDepth;
 			ob.hollow2[1] = it.unlit ? 1.0f : 0.0f;
 			ob.hollow2[2] = it.decal ? 1.0f : 0.0f;
+			ob.hollow2[3] = it.normalScale;
 			Upload(c, g_cbObject, ob);
 			return true;
 		};

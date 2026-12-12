@@ -255,7 +255,7 @@ namespace Scene
 			}
 			std::string n = a_geo->name.c_str() ? a_geo->name.c_str() : "";
 			if (!a_p.hideShapes.empty()) {  // (and its parents': a weapon's scabbard hangs under a node of its own)
-				for (auto* o = a_geo->parent; o && o != a_p.node.get(); o = o->parent) {
+				for (auto* o = a_geo->parent; o && o != a_p.node.get() && o->parent != a_p.node.get(); o = o->parent) {
 					n += "|";
 					n += o->name.c_str() ? o->name.c_str() : "";
 				}
@@ -1193,9 +1193,12 @@ namespace Scene
 		p = Prop{};
 		p.used = true;
 		p.model = a_model;
-		p.node = node;
-		node->local = RE::NiTransform();
-		g_root->AttachChild(node.get(), true);
+		// held under a node of our own, which is what we move: the mesh's own root keeps its own turn (the tongs' root
+		// lies a quarter turn round, so placing that root by hand would lay them across the work, not along it)
+		auto holder = RE::NiPointer<RE::NiNode>(RE::NiNode::Create(1));
+		holder->AttachChild(node.get(), true);
+		p.node = RE::NiPointer<RE::NiAVObject>(holder.get());
+		g_root->AttachChild(holder.get(), true);
 		return id;
 	}
 
@@ -2780,6 +2783,23 @@ namespace Scene
 				it.decal = lit && lit->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kDecal, RE::BSShaderProperty::EShaderPropertyFlag::kDynamicDecal);
 				std::memcpy(it.hollow, lk.hollow, sizeof(it.hollow));
 				it.hollowDepth = lk.hollowDepth;
+				if (lk.water) {  // still water: the colour the look gives, a rippled normal map, nearly clear
+					it.diffuse = nullptr;
+					if (lk.waterNormal) {  // (else its own: the trough's is the game's water ripples)
+						it.normal = lk.waterNormal;
+					}
+					it.env = it.envMask = nullptr;
+					it.envScale = 0.0f;
+					it.specColor[0] = it.specColor[1] = it.specColor[2] = 1.0f;
+					it.specScale = 0.9f;
+					it.gloss = 80.0f;
+					it.alpha = 0.9f;
+					it.blend = true;
+					it.test = false;
+					it.shadow = false;
+					it.decal = false;
+					it.normalScale = lk.normalScale;
+				}
 				std::memcpy(it.fx, lk.fx, sizeof(it.fx));
 				std::memcpy(it.spot, lk.spot, sizeof(it.spot));
 				std::memcpy(it.edge, lk.edge, sizeof(it.edge));

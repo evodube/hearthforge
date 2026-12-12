@@ -58,6 +58,7 @@ namespace Render3D
 		float hollow[4]{};             // a hollow it's in or is (a pot): its rim's middle (world) and radius - darker
 		float hollowDepth = 0.0f;      // down inside it, and toward its wall (0: none)
 		bool  unlit = false;           // its texture's colour as it is (times tint), no light, no fog: a sky
+		float normalScale = 0.0f;      // the normal map's strength (0: as it is)
 		bool  decal = false;           // laid on another surface (the game's decal flag: moss, plaster on a wall): drawn a
 		                               // hair toward the eye, or the two flicker through each other
 		float fx[4]{};                 // lumps (unkneaded dough), flour dusted on, crust (blistered, uneven), wet glisten

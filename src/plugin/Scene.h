@@ -48,6 +48,12 @@ namespace Scene
 		};
 		std::vector<ShapeGlow> shapeGlow;
 		float glass[4]{};          // fine glass: rgb its tint, w on (clear, the room reflected in it)
+		// still water (the trough's own water shape, as the preview drew it): its own textures dropped for the colour
+		// above (tint, lift), its own normal map (or this one) over it (uv: its tiling and drift), at this strength (as
+		// three's normalScale)
+		bool  water = false;
+		ID3D11ShaderResourceView* waterNormal = nullptr;
+		float normalScale = 0.0f;  // 0: as the map has it
 		float edge[36]{};          // a blade's edge for its heat colours (see Render3D::Item::edge)
 		float faces[64]{};         // a mace's or warhammer's faces for theirs (see Render3D::Item::faces)
 	};

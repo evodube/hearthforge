@@ -1037,6 +1037,16 @@ namespace Smith
 			w.SetCardTop(g_cardTop);
 			DrawWork();
 			DrawTools();
+			// the trough's water, stirred by the quench (as the preview, only while quenching)
+			static double s_depth = 0.0;
+			if (w.phase() == hf::Phase::Quench) {
+				const double d = w.quenchDepth();
+				smithy::Water(dt, d > 0.6, w.meanHeat(), d - s_depth);
+				s_depth = d;
+			} else {
+				smithy::Water(dt, false, 0.0, 0.0);
+				s_depth = w.quenchDepth();
+			}
 		}
 		StepParticles(dt);
 		DrawSprites();

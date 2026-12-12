@@ -471,10 +471,18 @@ void ToastLine(float W, float H)
 	if (g_toastT <= 0 || g_toast.empty()) {
 		return;
 	}
-	const float a = static_cast<float>(Clamp(g_toastT / 0.4));
+	// the preview's: 44 px, letter-spaced 0.06 em, upper case, centred on 38% down, one line with a soft dark shadow under it
+	// (text-shadow 0 2px 14px #000), faded in and out over 0.35 s
+	const float a = static_cast<float>(Clamp((1.6 - g_toastT) / 0.35) * Clamp(g_toastT / 0.35));
 	auto*       dl = ImGui::GetForegroundDrawList();
+	ImFont*     f = F.g46 ? F.g46 : F.g34;
 	const std::string t = Upper(Tr(g_toast));
-	Glow(dl, F.g34, ImVec2(W * 0.5f - Measure(F.g34, t, 0.12f) * 0.5f, H * 0.36f), Alpha(kInkC, a), t, 0.12f, S(10));
+	const float w = Measure(f, t, 0.06f) - 0.06f * f->FontSize;
+	const ImVec2 at(W * 0.5f - w * 0.5f, H * 0.38f - f->FontSize * 0.5f);
+	for (const float r : { S(11), S(7), S(3.5f) }) {  // the shadow: dark, soft, a little below
+		Glow(dl, f, ImVec2(at.x, at.y + S(2)), Alpha(IM_COL32(0, 0, 0, 255), 0.07f * a), t, 0.06f, r);
+	}
+	Text(dl, f, at, Alpha(kInkC, a), t, 0.06f);
 }
 
 void DrawAll()

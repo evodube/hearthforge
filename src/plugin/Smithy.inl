@@ -85,7 +85,8 @@ namespace smithy
 
 	struct Props
 	{
-		Scene::Id              marker = -1, bag = -1, top = -1, handle = -1, rope = -1;
+		Scene::Id              marker = -1, bag = -1, top = -1, handle = -1, rope = -1, water = -1;
+		double                 drift[2]{};  // the water's ripples drifting
 		std::vector<Scene::Id> yard;
 		bool                   ropeDone = false;
 		std::vector<Scene::MorphPart> ropeBase;
@@ -105,7 +106,8 @@ namespace smithy
 	{
 		g_s = {};
 		// the marker: the forge, the anvil, the trough, the bellows' frame and pulleys. Its bag, the board on top and the
-		// handle move (props of their own); the fire, its glow and the water are drawn here instead (sprites, a sheet)
+		// handle move (props of their own), and the trough's water is a prop of its own drawn as water (the preview's: dark,
+		// nearly clear, its ripples drifting); the fire and its glow are drawn here instead (sprites)
 		g_s.marker = Scene::Add(kMarker);
 		if (g_s.marker >= 0) {
 			Scene::HideShapes(g_s.marker, { "trigger", "warp", "bellows:6", "l_accessories02:6", "l2_handle", "l2_rope:", "water" });
@@ -117,6 +119,15 @@ namespace smithy
 		g_s.top = Part({ "l_accessories02:6" });
 		g_s.handle = Part({ "l2_handle" });
 		g_s.rope = Part({ "l2_rope:" });
+		g_s.water = Part({ "water" });
+		if (g_s.water >= 0) {
+			auto& lk = Scene::LookOf(g_s.water);
+			lk.water = true;
+			lk.lift[0] = 0x1a / 255.0f, lk.lift[1] = 0x2a / 255.0f, lk.lift[2] = 0x2e / 255.0f, lk.lift[3] = 1.0f;
+			lk.uv[0] = lk.uv[1] = 3.0f;
+			lk.normalScale = 0.25f;
+			lk.occludes = false;
+		}
 		// the yard: Whiterun's walls, one a side, a cap at each corner
 		auto wall = [](const char* a_model, const V& a_at, double a_rot) {
 			const auto id = Scene::Add(a_model);
@@ -136,6 +147,19 @@ namespace smithy
 				wall(c, { kYC.x + sx * kYR, kYH, kYC.z + sz * kYR }, 0);
 			}
 		}
+	}
+
+	// the trough's water: its ripples drifting; stirred while the hot work is under, and by the work going in and out (as
+	// the preview: three's normalScale 0.25, + 0.6 by the heat while under, + 8 by how far it moved this frame)
+	void Water(double a_dt, bool a_under, double a_heat, double a_moved)
+	{
+		if (g_s.water < 0) {
+			return;
+		}
+		g_s.drift[0] += a_dt * 0.01, g_s.drift[1] += a_dt * 0.006;
+		auto& lk = Scene::LookOf(g_s.water);
+		lk.uv[2] = static_cast<float>(g_s.drift[0]), lk.uv[3] = static_cast<float>(g_s.drift[1]);
+		lk.normalScale = static_cast<float>(0.25 + (a_under ? 0.6 * std::clamp(a_heat * 4, 0.0, 1.0) : 0.0) + std::abs(a_moved) * 8);
 	}
 
 	// the bellows while it's worked: the bag squeezed down, the board on it lowered with it; the handle on the ground, the
@@ -254,24 +278,6 @@ namespace smithy
 			m.Tri(b0, b0 + 2, b0 + 1);
 			m.Tri(b0, b0 + 3, b0 + 2);
 			auto it = MeshItem(std::move(m), 1, dirt, dirtN, 0xffffff, 6, 0.0);
-			it.shadow = false;
-			g_items.push_back(std::move(it));
-		}
-		{
-			// the trough's water: a dark still sheet where the marker has it, a glint on it
-			Mesh      m;
-			const int b0 = m.base();
-			const double x0 = 0.48, x1 = 2.23, z0 = -0.11, z1 = 1.24, y = 0.33;
-			const V   c[4] = { { x0, y, z0 }, { x1, y, z0 }, { x1, y, z1 }, { x0, y, z1 } };
-			for (int k = 0; k < 4; ++k) {
-				m.Vert(c[k], { 0, 1, 0 }, { 1, 0, 0 }, k == 1 || k == 2 ? 1 : 0, k >= 2 ? 1 : 0);
-			}
-			m.Tri(b0, b0 + 2, b0 + 1);
-			m.Tri(b0, b0 + 3, b0 + 2);
-			auto it = MeshItem(std::move(m), 2, nullptr, Scene::Texture("textures\\water\\fxwatertileflat_n.dds"), 0x1a2a2e, 80, 0.9);
-			it.uv[0] = it.uv[1] = 3.0f;
-			it.alpha = 0.9f;
-			it.blend = true;
 			it.shadow = false;
 			g_items.push_back(std::move(it));
 		}
