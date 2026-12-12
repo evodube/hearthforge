@@ -954,16 +954,16 @@ namespace hf
 	// ------------------------------------------------------------------ the ingot, and the shape shown
 	namespace
 	{
-		constexpr double kIngDone = 0.45;  // how much drawing out turns the ingot into the billet
+		constexpr double kIngDone = 0.9;  // how much drawing out turns the ingot into the billet: the whole first pass
 	}
 	void Forge::ShowNow()
 	{
 		m_sDraw = m_draw, m_sBevL = m_bevL, m_sBevR = m_bevR;
 		m_dirty = true;
 	}
-	void Forge::StepShown(double dt)  // eases toward the work's own progress: a blow's change forms in over about a second
+	void Forge::StepShown(double dt)  // eases toward the work's own progress: a blow's change forms in over about three seconds
 	{
-		const double k = 1 - std::exp(-dt * 2.6);
+		const double k = 1 - std::exp(-dt * 0.87);
 		bool         moved = false;
 		for (auto [a, b] : { std::pair{ &m_sDraw, &m_draw }, std::pair{ &m_sBevL, &m_bevL }, std::pair{ &m_sBevR, &m_bevR } }) {
 			if (a->size() != b->size()) {
