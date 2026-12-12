@@ -419,6 +419,34 @@ namespace Scene
 			return SrvOf(src);
 		}
 
+		// a texture's path: as the material names it, else as the texture itself is named (with textures\ before it if it
+		// hasn't that)
+		std::string TexPath(const RE::BSFixedString& a_path, RE::NiTexture* a_tex)
+		{
+			std::string p = a_path.c_str() ? a_path.c_str() : "";
+			if (p.empty() && a_tex && a_tex->name.c_str()) {
+				p = a_tex->name.c_str();
+			}
+			if (!p.empty()) {
+				std::string l = p;
+				std::transform(l.begin(), l.end(), l.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				if (l.rfind("textures\\", 0) != 0 && l.rfind("textures/", 0) != 0) {
+					p = "textures\\" + p;
+				}
+			}
+			return p;
+		}
+		// the game's effect shapes drawn, once each to the log: what they were drawn with
+		void LogFx(const std::string& a_shape, bool a_tex, bool a_palette, bool a_wantsPalette)
+		{
+			static std::set<std::string> s_seen;
+			const std::string key = a_shape + (a_tex ? "1" : "0") + (a_palette ? "1" : "0");
+			if (s_seen.insert(key).second) {
+				spdlog::info("Effect shape {}: texture {}, palette {}{}", a_shape, a_tex ? "found" : "not yet", a_palette ? "found" : "none",
+					a_wantsPalette && !a_palette ? " (it wants one: drawn by its texture's own colours until it's in)" : "");
+			}
+		}
+
 		bool Visible(RE::NiAVObject* a_obj, RE::NiAVObject* a_top)
 		{
 			for (auto* o = a_obj; o; o = o->parent) {
@@ -2860,10 +2888,16 @@ namespace Scene
 						it.fxA[k] = lin(base[k]);
 					}
 					it.fxA[3] = base[3];
+					// its palette (the embers' hot-coal gradient): its own, else loaded by its path or its texture's name (a
+					// mesh the game hasn't drawn yet has its textures named but not yet on the card)
 					it.palette = SrvOf(efm->greyscaleTexture.get());
-					if (!it.palette && efm->greyscaleTexturePath.c_str() && *efm->greyscaleTexturePath.c_str()) {
-						it.palette = SrvOfPath(efm->greyscaleTexturePath.c_str());
+					if (!it.palette) {
+						it.palette = SrvOfPath(TexPath(efm->greyscaleTexturePath, efm->greyscaleTexture.get()).c_str());
 					}
+					if (!it.diffuse) {
+						it.diffuse = SrvOfPath(TexPath(efm->sourceTexturePath, efm->sourceTexture.get()).c_str());
+					}
+					LogFx(nm, it.diffuse != nullptr, it.palette != nullptr, efp->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kGrayscaleToPaletteColor));
 					using F = RE::BSShaderProperty::EShaderPropertyFlag;
 					const bool blended = it.blend;
 					it.fxB[0] = efm->baseColorScale * lk.fxBoost[blended ? 0 : 1];

@@ -539,20 +539,22 @@ namespace smithy
 		PutV(L.moonDir, DirLab(md).Normalized());
 		Put(L.moonColor, Hex(0x7d93c6), 0.32 * night * kInvPi);
 		// points: the fire, the lantern, the hot steel, a blow's flash, the light the finished piece is shown by
-		auto point = [&](const V& a_at, const C3& a_c, double a_i) {
+		auto point = [&](const V& a_at, const C3& a_c, double a_i, double a_soft = 0.1) {
 			if (L.points >= 6 || a_i <= 0.0) {
 				return;
 			}
 			PutV(L.point[L.points], ToLab(a_at));
 			Put(L.pointColor[L.points], a_c, a_i * kInvPi);
+			L.pointSoft[L.points] = static_cast<float>(a_soft);
 			++L.points;
 		};
 		point(hf::kFire, Hex(0xff7a2c), (4 + 5 * fire) * flick);
 		point({ 0.5, 1.9, 0.6 }, Hex(0xffc78f), 2.4 + (0.7 - 2.4) * day);
 		V            glowAt;
 		const double glow = a_w.phase() == hf::Phase::Ask ? 0.0 : a_w.workGlow(glowAt);
-		point(glowAt, Hex(0xff8a3a), glow);
-		point(a_w.flashAt(), Hex(0xffc070), a_w.flashLight());
+		// (the hot steel's glow and a blow's flash lie on the anvil's face: soft up close, a warm wash, not a white spot)
+		point(glowAt, Hex(0xff8a3a), glow, 0.45);
+		point(a_w.flashAt(), Hex(0xffc070), a_w.flashLight(), 0.45);
 		g_sky.showLight += ((a_w.phase() == hf::Phase::Result ? 2.2 : 0.0) - g_sky.showLight) * (1 - std::exp(-a_dt * 3));
 		point(a_w.camPos() + V{ 0.35, 0.45, 0.1 }, Hex(0xffd2a0), g_sky.showLight);
 		// the fire's spotlight, its shadows

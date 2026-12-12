@@ -181,6 +181,7 @@ namespace Render3D
 			float moonDir[3]{ 0, 0, 1 }, moonColor[3]{};
 			int   points = 0;
 			float point[6][3]{}, pointColor[6][3]{};
+			float pointSoft[6]{};  // how soft each is up close (metres: a light lying on a surface doesn't burn a white spot on it)
 			bool  spot = false;
 			float spotPos[3]{}, spotAt[3]{}, spotColor[3]{};
 			float spotAngle = 0.75f, spotPenumbra = 0.7f, spotNear = 21.0f, spotFar = 560.0f;  // (radians; units)

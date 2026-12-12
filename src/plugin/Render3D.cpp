@@ -662,7 +662,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 			float  dp = length(toP);
 			float3 Lp = toP / max(dp, 1e-3);
 			float  dm = dp * um;
-			float3 c = ptCol[k].rgb / max(dm * dm, 0.01);
+			float3 c = ptCol[k].rgb / (dm * dm + max(ptPos[k].w * ptPos[k].w, 0.01));  // (w: how soft it is up close, metres)
 			float  n2 = saturate(dot(N, Lp));
 			light += c * n2;
 			sp += spc * pow(saturate(dot(N, normalize(Lp + V))), g) * n2 * c;
@@ -2597,6 +2597,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			std::memcpy(fr.moonC, L.moonColor, sizeof(float) * 3);
 			for (int k = 0; k < (std::min)(L.points, 6); ++k) {
 				std::memcpy(fr.ptPos[k], L.point[k], sizeof(float) * 3);
+				fr.ptPos[k][3] = L.pointSoft[k];
 				std::memcpy(fr.ptCol[k], L.pointColor[k], sizeof(float) * 3);
 			}
 			for (int k = 0; k < 3; ++k) {
