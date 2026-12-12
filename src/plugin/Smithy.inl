@@ -610,10 +610,10 @@ namespace smithy
 		// the sun, its glare and the moons: facing the eye, at 0.86 of the sky's reach
 		g_frameItems = g_items;
 		const V fwd = (a_w.camLook() - eye).Normalized(), right = fwd.Cross(V{ 0, 1, 0 }).Normalized(), up = right.Cross(fwd);
-		const double k = kSkyR / 60.0, far = kSkyR * 0.86;
+		const double k = kSkyR / 60.0, reach = kSkyR * 0.86;
 		auto sprite = [&](std::uint64_t a_key, const char* a_tex, const V& a_dir, double a_size, const C3& a_c, double a_a, bool a_add) {
 			if (a_a > 0.003) {
-				g_frameItems.push_back(SkySprite(a_key, a_tex, eye + a_dir * far, right, up, a_size * k, a_c, a_a, a_add));
+				g_frameItems.push_back(SkySprite(a_key, a_tex, eye + a_dir * reach, right, up, a_size * k, a_c, a_a, a_add));
 			}
 		};
 		sprite(10, "textures\\sky\\sun.dds", sunDir, 6, sunC * 1.2, SStep(-0.08, 0.02, e), true);
