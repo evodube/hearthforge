@@ -1210,6 +1210,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		ID3D11PixelShader*  g_psDown5 = nullptr;
 		ID3D11PixelShader*  g_psUp = nullptr;
 		ID3D11PixelShader*  g_psCompositeFx = nullptr;
+		ID3D11PixelShader*  g_psGameFx = nullptr;  // the game's effect meshes (the forge's fire)
 		constexpr int       kBloomLevels = 6;
 		int                 g_bloomN = 0;
 		UINT                g_bw[kBloomLevels]{}, g_bh[kBloomLevels]{};
