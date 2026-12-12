@@ -4,9 +4,9 @@
 
 // The forge: use it as always, pick the item in the game's own menu and craft it. Then Hearthforge asks Quick (the
 // game's own item, as it is) or Forge by Hand, which takes it to the smithy, as the preview plays it: heat it in the
-// fire with the bellows, strike the glowing marks on the anvil, quench the blade in the trough. Melee weapons only. A
-// Fine, Superb or Masterwork blade comes out named for it, its damage above the game's; a Crude one below. The game
-// pauses while you work.
+// fire with the bellows, strike the glowing marks on the anvil, quench it in the trough. Melee weapons only: a blade,
+// or an axe's, mace's or warhammer's head. A Fine, Superb or Masterwork weapon comes out named for it, its damage above
+// the game's; a Crude one below. The game pauses while you work.
 namespace Smith
 {
 	void OnDataLoaded();

@@ -7,6 +7,19 @@
 
 float g_cardTop = -1.0f;  // the result card's top (pixels): the blade is shown above it
 
+// what's being forged, for the cards: a blade, or the weapon its head is
+std::string WorkNoun()
+{
+	if (!g_work || !g_work->head()) {
+		return Tr("blade");
+	}
+	switch (g_work->family()) {
+	case hf::HeadSpec::Family::Mace: return Tr("mace");
+	case hf::HeadSpec::Family::Hammer: return Tr("warhammer");
+	default: return Tr("axe");
+	}
+}
+
 // a black band that fades at its ends, hairlines above and below that fade too (the preview's .band)
 void Band(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b)
 {
@@ -437,7 +450,7 @@ void AskCard(float W, float H)
 	y += F.g18->FontSize * 1.45f + S(10);
 	const auto& c = Config::Get();
 	RichC(dl, F.g16, W * 0.5f, y, IM_COL32(235, 229, 214, 204), IM_COL32(255, 255, 255, 255),
-		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", Tr("blade"), c.fine,
+		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", WorkNoun(), c.fine,
 			c.superb, c.masterwork, c.crude),
 		false);
 	y += F.g16->FontSize * 1.45f + S(18);

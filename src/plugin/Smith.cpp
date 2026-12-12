@@ -197,8 +197,8 @@ namespace Smith
 			}
 		}
 
-		// What's forged by hand (everything else stays the game's, no card): melee weapons with a blade - swords, daggers
-		// and greatswords
+		// What's forged by hand (everything else stays the game's, no card): melee weapons - swords, daggers and greatswords
+		// by their blades, war axes, battleaxes, maces and warhammers by their heads
 		bool Forgeable(RE::TESBoundObject* a_obj, Job& a_job, std::string& a_why)
 		{
 			const auto& cfg = Config::Get();
@@ -221,8 +221,10 @@ namespace Smith
 					a_why = "weapons are off in the settings";
 					return false;
 				}
-				if (a_job.kind != he::Kind::Sword && a_job.kind != he::Kind::Dagger && a_job.kind != he::Kind::Greatsword) {
-					a_why = fmt::format("a {}: only swords, daggers and greatswords are forged by hand", he::KindName(a_job.kind));
+				using K = he::Kind;
+				if (a_job.kind != K::Sword && a_job.kind != K::Dagger && a_job.kind != K::Greatsword && a_job.kind != K::WarAxe && a_job.kind != K::Battleaxe && a_job.kind != K::Mace &&
+					a_job.kind != K::Warhammer) {
+					a_why = fmt::format("a {}: only melee weapons are forged by hand", he::KindName(a_job.kind));
 					return false;
 				}
 				if (w->IsBound()) {
@@ -341,11 +343,42 @@ namespace Smith
 			}
 			he::Frame   fr;
 			std::string log;
-			const auto  shape = he::DetectBlade(m, g_job.kind, fr, &log);
-			spdlog::info("{}: {}", g_job.name, log);
-			if (shape.y1 - shape.y0 < 0.05) {
-				Fail("found no blade on this weapon's mesh");
-				return;
+			using K = he::Kind;
+			const bool   axe = g_job.kind == K::WarAxe || g_job.kind == K::Battleaxe, blunt = g_job.kind == K::Mace || g_job.kind == K::Warhammer;
+			hf::HeadSpec head;
+			double       origin[3]{};  // a mace's or warhammer's frame starts at its haft's foot, in the model (game units)
+			he::BladeShape shape;
+			if (blunt) {
+				const auto b = he::DetectBlunt(m, g_job.kind, fr, &log);
+				spdlog::info("{}: {}", g_job.name, log);
+				if (b.hy1 - b.hy0 < 0.02) {
+					Fail("found no head on this weapon's mesh");
+					return;
+				}
+				head.family = g_job.kind == K::Mace ? hf::HeadSpec::Family::Mace : hf::HeadSpec::Family::Hammer;
+				head.y0 = b.hy0, head.y1 = b.hy1, head.haftR = b.haftR;
+				for (const auto& f : b.faces) {
+					if (f.type == "flange") {
+						head.flanges.push_back(std::atan2(f.n[2], f.n[0]));
+					}
+				}
+				std::copy(std::begin(b.origin), std::end(b.origin), origin);
+			} else {
+				shape = he::DetectBlade(m, g_job.kind, fr, &log);
+				spdlog::info("{}: {}", g_job.name, log);
+				if (axe) {
+					if (shape.decision == "skip" || shape.edges.empty()) {
+						Fail("found no bit on this axe's mesh");
+						return;
+					}
+					head.family = hf::HeadSpec::Family::Axe, head.y0 = shape.y0, head.y1 = shape.y1;
+					for (const auto& e : shape.edges) {
+						head.bits.push_back(e.sign);
+					}
+				} else if (shape.y1 - shape.y0 < 0.05) {
+					Fail("found no blade on this weapon's mesh");
+					return;
+				}
 			}
 			for (int r = 0; r < 3; ++r) {
 				for (int c = 0; c < 3; ++c) {
@@ -357,7 +390,7 @@ namespace Smith
 				const auto& b = base[k];
 				pt.pos.resize(b.pos.size());
 				for (std::size_t v = 0; v + 2 < b.pos.size(); v += 3) {
-					const double in[3] = { b.pos[v], b.pos[v + 1], b.pos[v + 2] };
+					const double in[3] = { b.pos[v] - origin[0], b.pos[v + 1] - origin[1], b.pos[v + 2] - origin[2] };
 					double       out[3];
 					fr.Apply(in, out);
 					pt.pos[v] = static_cast<float>(out[0]), pt.pos[v + 1] = static_cast<float>(out[1]), pt.pos[v + 2] = static_cast<float>(out[2]);
@@ -371,7 +404,7 @@ namespace Smith
 				}
 				pt.idx = b.idx;
 			}
-			ok = g_work->BuildBlade(std::move(parts), shape.y0, shape.y1, shape.zc, g_job.metal);
+			ok = axe || blunt ? g_work->BuildHead(std::move(parts), head, g_job.metal) : g_work->BuildBlade(std::move(parts), shape.y0, shape.y1, shape.zc, g_job.metal);
 		
 			if (!ok) {
 				Fail("found nothing to forge on this item's mesh");

@@ -14,7 +14,8 @@
 //
 // Everything is read from the item, nothing is set per item: its mesh, its weapon type, its material
 // keyword and its damage. Melee weapons only: a blade starts as a billet (its own steel, short and thick) and is drawn
-// out, then each edge bevelled, then quenched. One heat a pass: bring it up in the fire, take it to the anvil, strike the
+// out, then each edge bevelled, then quenched. A head (a war axe's, a battleaxe's, a mace's, a warhammer's) starts
+// gathered round its eye and each way it reaches out from the haft is drawn out, then each face dressed, then quenched. One heat a pass: bring it up in the fire, take it to the anvil, strike the
 // glowing mark while the hammer is up, back to the fire. The work is judged at the end: Crude, Plain, Fine, Superb or
 // Masterwork.
 //
@@ -129,6 +130,23 @@ namespace hf
 		V o, d;
 	};
 
+	// A head's reading, from the game's detection (the plugin's): its parts are in the head's frame (metres: y up the haft
+	// toward the head; an axe's bits face x, a warhammer's head runs along x; a mace's flanges round the haft in x-z)
+	struct HeadSpec
+	{
+		enum class Family
+		{
+			Axe,     // war axes, battleaxes: a bit (or two), and a poll if it reaches out
+			Hammer,  // warhammers: the face and its back
+			Mace     // maces: the flanges
+		};
+		Family              family = Family::Axe;
+		double              y0 = 0, y1 = 0;  // an axe: its edge's span along the haft; a mace or warhammer: its head's
+		double              haftR = 0;       // a mace's or warhammer's haft (an axe's is read from its mesh)
+		std::vector<int>    bits;            // an axe: the ways its bits face (x: -1, +1)
+		std::vector<double> flanges;         // a mace: its flanges' ways round the haft (radians in x-z: atan2(z, x))
+	};
+
 	struct Card
 	{
 		int                                       qi = 1;
@@ -161,6 +179,10 @@ namespace hf
 		// The item. A blade's parts are in its canonical frame (metres: x across it, y toward the tip, z through it), the
 		// blade running y0 to y1 (what's short of y0 is the hilt). False: nothing to work on it.
 		bool BuildBlade(std::vector<Part> a_parts, double a_y0, double a_y1, double a_zc, const Metal& a_metal);
+		// A head: its parts in its frame (see HeadSpec). False: no head to work on it.
+		bool BuildHead(std::vector<Part> a_parts, const HeadSpec& a_spec, const Metal& a_metal);
+		bool head() const { return m_head; }
+		HeadSpec::Family family() const { return m_family; }
 		void Start();  // By Hand: to the fire
 
 		// every frame: the pointer (pixels) and what's held (the left button, the controller's trigger)
@@ -270,6 +292,44 @@ namespace hf
 		void   Strike();
 		void   QuenchScores(double& heatK, double& timing, double& straight, double& total) const;
 		bool   RayWork(const Ray& a_localRay, V& a_hit) const;  // the nearest of the work's drawn triangles
+		// a head's strips: each way it reaches out from the haft, worked from the eye out
+		struct Strip
+		{
+			V                   R, T;  // its way out, and its face's way (T = up the haft x R)
+			bool                edged = true;
+			double              rmax = 0, r0 = 0, Lr = 0;
+			std::vector<double> wc, hwU, hwD, tc, htP, htN;  // its sections out along it: middle and half-sizes up and down the haft, and through
+			double              wc0 = 0, tc0 = 0, hbU = 0, hbD = 0, TbP = 0, TbN = 0;  // the billet's
+			int                 S = 1, off = 0;  // its marks, and where they start in a pass's
+			std::vector<double> rc;               // how far out each point sits now (drawn)
+			std::vector<double> ylo, yhi, tlo, thi;
+		};
+		struct HeadSec
+		{
+			double r, wc, hu, hd, tc, tp, tn;
+		};
+		struct MarkRef
+		{
+			int k = 0, j = 0;  // a mark's strip, and which along it
+		};
+		void    MorphHead();
+		void    HeadTables();
+		double  SegSmp(const std::vector<double>& a, const Strip& st, double u) const;
+		double  HDraw(const Strip& st, double u) const;
+		double  HKW(const Strip& st, double u) const;
+		double  HKT(const Strip& st, double u, int f) const;
+		double  HeadHb(const Strip& st, double u, int s) const;
+		double  HeadTb(const Strip& st, double u, int f) const;
+		double  HReach(const Strip& st, double u) const;
+		double  UFromReach(const Strip& st, double r) const;
+		HeadSec HeadAt(const Strip& st, double u) const;
+		V       HeadLocal(const Strip& st, double r, double y, double t) const;
+		double  MarkU(const MarkRef& m) const;
+		V       HeadMark(int i, int top, double jit) const;
+		int     NearestMarkHead(const V& p) const;
+		Q       QHead(const Strip& st, const V& Rw, const V& Yw, const V& Tw) const;
+		Pose    PoseAnvilHead();
+		double  HeadUp() const;  // how far the head stands off its haft, bit and back
 		void   Flash(const std::string& a_text, const std::string& a_colour = "", double a_t = 1.4);
 		void   Toast(const std::string& a_text);
 		void   Sound(const char* a_name, double a_vol, double a_rate = 1.0);
@@ -307,6 +367,21 @@ namespace hf
 		mutable std::vector<double>     m_yc;
 		mutable std::vector<double>     m_ysig;
 		bool                            m_hiltShown = false;
+		// head
+		bool                            m_head = false;
+		HeadSpec::Family                m_family = HeadSpec::Family::Axe;
+		std::vector<Strip>              m_strips;
+		std::vector<MarkRef>            m_mk;
+		struct HeadPart
+		{
+			std::vector<std::int8_t>  K, SF;
+			std::vector<std::uint8_t> HD;
+			std::vector<float>        U, Y0, T0, YB, TB;
+		};
+		std::vector<HeadPart>           m_hp;
+		double                          m_hx = 0, m_hz = 0, m_haftR = 0, m_r0 = 0, m_eyeLo = 0, m_yMax = 0, m_hLf = 0.45, m_anvilAt = 0;
+		bool                            m_haveAnvilAt = false;
+		int                             m_hk = 0;
 
 		// the play
 		Phase  m_phase = Phase::Ask;

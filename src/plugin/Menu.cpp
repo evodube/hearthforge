@@ -50,8 +50,8 @@ namespace Menu
 			Hint("Off: the forge is the game's own.");
 			Changed(UI::Checkbox(L("Ask each time").c_str(), &v.ask));
 			Hint("After each item: Quick (the game's own) or Forge by Hand. Off: always by hand.");
-			Changed(UI::Checkbox(L("Swords, daggers and greatswords").c_str(), &v.weapons));
-			Hint("What's forged by hand: melee weapons with a blade. Everything else (bows, axes, maces, armor) is the game's own.");
+			Changed(UI::Checkbox(L("Melee weapons").c_str(), &v.weapons));
+			Hint("What's forged by hand: swords, daggers, greatswords, war axes, battleaxes, maces and warhammers. Everything else (bows, armor) is the game's own.");
 			UI::SeparatorText(L("What it earns").c_str());
 			Changed(UI::SliderFloat(L("Crude").c_str(), &v.crude, -50.0f, 0.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Fine").c_str(), &v.fine, 0.0f, 50.0f, "%.0f%%"));
