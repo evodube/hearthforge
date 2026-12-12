@@ -900,12 +900,13 @@ namespace hf
 		const double tipY = g.y + TongReach() + 0.012;
 		double       bd = 1e18;
 		V            best = OffTongs(want);
+		for (int any = 0; any < 2 && bd > 1e17; ++any)  // (an ingot's part can be all on its sides: then any of its top)
 		for (std::size_t pi = 0; pi < m_hp.size() && pi < m_nowN.size(); ++pi) {
 			const auto& P = m_hp[pi];
 			const auto& a = m_now[pi];
 			const auto& nn = m_nowN[pi];
 			for (std::size_t v = 0; v < P.K.size(); ++v) {
-				if (P.K[v] != m.k || nn.size() < v * 3 + 3 || nn[v * 3] * upv.x + nn[v * 3 + 1] * upv.y + nn[v * 3 + 2] * upv.z < 0.55) {
+				if ((any ? !P.HD[v] : P.K[v] != m.k) || nn.size() < v * 3 + 3 || nn[v * 3] * upv.x + nn[v * 3 + 1] * upv.y + nn[v * 3 + 2] * upv.z < 0.55) {
 					continue;
 				}
 				const V q{ a[v * 3], a[v * 3 + 1], a[v * 3 + 2] };
