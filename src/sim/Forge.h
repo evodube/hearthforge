@@ -142,6 +142,10 @@ namespace hf
 	struct Hud
 	{
 		std::string title, sub, subColour, hint;
+		// the forged plate's parts: the metal's colour by name and how hot it is (0..1), what that means now (or the
+		// message), and what the band on the bar is for
+		std::string heatName, status, zoneLabel;
+		double      heat = 0;
 		double      n = 0, z0 = 0, z1 = 0, s0 = -1, s1 = -1;
 		int         pips = 0, pipsOn = 0, pipsHalf = -1;
 		bool        quench = false;

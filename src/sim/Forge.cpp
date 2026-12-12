@@ -1294,6 +1294,12 @@ namespace hf
 			const bool inZone = mh >= h.z0 && mh <= h.z1;
 			h.sub = msg ? m_msg : std::string(HeatName(mh)) + (inZone ? (m_forQuench ? ": ready for the quench" : ": working heat") : "");
 			h.subColour = msg ? mc : mh > 0.86 ? "bad" : inZone ? "ok" : mh > h.z1 ? "ember" : "dim";
+			h.heatName = HeatName(mh), h.heat = mh, h.zoneLabel = m_forQuench ? "Quench" : "Work";
+			h.status = msg ? m_msg
+			         : inZone ? (m_forQuench ? "Ready for the quench" : "Working heat")
+			         : mh > 0.86 ? "It's burning: draw it back"
+			         : mh > h.z1 ? "Hotter than it needs"
+			                     : "Not hot enough yet";
 			if (m_forQuench) {
 				h.hint = "Bring it up to a <b>cherry red</b> for the quench, no hotter, then take it to the trough. Deeper heats it faster.";
 			} else {
@@ -1314,6 +1320,8 @@ namespace hf
 			h.sub = msg ? m_msg : (m_pass < 3 ? std::string(passName(m_pass)) : std::string("Shaped"));
 			h.subColour = msg ? mc : h.n < 0.45 ? "bad" : h.n < m.lo ? "ember" : "dim";
 			h.pips = 3, h.pipsOn = m_pass, h.pipsHalf = m_pass;
+			h.heatName = HeatName(h.n), h.heat = h.n, h.zoneLabel = "Work";
+			h.status = h.sub;
 			h.hint = m_between ? (m_pass >= 3 ? "Done." : "Back to the fire for the next heat.") : h.n < 0.45 ? "<b>It's gone cold.</b> Back to the fire before it cracks."
 			       : h.n < m.lo                                                                       ? "It's cooling: <b>a few more blows</b>, then back to the fire."
 			                                                                                          : "Strike the <b>glowing mark</b> when the hammer is up. Work it while it's hot.";
@@ -1327,6 +1335,10 @@ namespace hf
 			      : under           ? (mh > 0.14 ? "Hissing" : mh > 0.07 ? "The hissing dies: draw it out" : "Left too long: glass-hard")
 			                        : "Drawn out";
 			h.subColour = msg ? mc : under && mh <= 0.14 && mh >= 0.07 ? "ok" : under && mh < 0.07 ? "bad" : "dim";
+			h.heatName = HeatName(mh), h.heat = mh, h.zoneLabel = "Draw out";
+			h.status = msg ? m_msg
+			         : m_plungedAt < 0 ? (mh >= kQuench[0] && mh <= kQuench[1] ? "Ready for the quench" : mh > kQuench[1] ? "Too hot to quench" : "It's cooled too far")
+			                           : h.sub;
 			h.hint = m_plungedAt < 0 ? "Hold to plunge it <b>edge first</b>. Keep it moving up and down, never side to side." : "Keep it moving <b>up and down</b>. Draw it out <b>as the hissing dies</b>.";
 		}
 		h.shape = shapeProgress(), h.steel = steelScore(), h.blows = blowScore();

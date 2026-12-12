@@ -99,67 +99,147 @@ void Pip(ImDrawList* dl, ImVec2 c, float r, ImU32 col, bool fill, bool dotIn = f
 
 // the gauge's strip: steel's colours by heat (black, dull red, cherry, orange, yellow, white), or the quench's (cold blue
 // grey to hot)
-void HeatStrip(ImDrawList* dl, float x0, float y, float x1, float h, bool a_quench)
+// the strip's colours: the heat (black through dull red, cherry, orange and yellow to white), or the quench's
+struct HeatStop
 {
-	struct Stop
-	{
-		float t;
-		ImU32 c;
-	};
-	static const Stop kHeat[] = { { 0.0f, IM_COL32(20, 18, 16, 255) }, { 0.3f, IM_COL32(40, 14, 8, 255) }, { 0.44f, IM_COL32(110, 18, 6, 255) }, { 0.58f, IM_COL32(190, 40, 10, 255) },
-		{ 0.72f, IM_COL32(240, 110, 20, 255) }, { 0.86f, IM_COL32(255, 200, 80, 255) }, { 1.0f, IM_COL32(255, 245, 220, 255) } };
-	static const Stop kQuench[] = { { 0.0f, IM_COL32(26, 42, 51, 255) }, { 0.3f, IM_COL32(43, 45, 46, 255) }, { 0.7f, IM_COL32(90, 26, 10, 255) }, { 1.0f, IM_COL32(163, 48, 12, 255) } };
-	const Stop* s = a_quench ? kQuench : kHeat;
-	const int   n = a_quench ? 4 : 7;
-	for (int i = 0; i + 1 < n; ++i) {
-		const float a = x0 + (x1 - x0) * s[i].t, b = x0 + (x1 - x0) * s[i + 1].t;
-		dl->AddRectFilledMultiColor(ImVec2(a, y), ImVec2(b, y + h), s[i].c, s[i + 1].c, s[i + 1].c, s[i].c);
+	float t;
+	int   r, g, b;
+};
+const HeatStop kHeatStops[] = { { 0.0f, 20, 18, 16 }, { 0.3f, 40, 14, 8 }, { 0.44f, 110, 18, 6 }, { 0.58f, 190, 40, 10 }, { 0.72f, 240, 110, 20 }, { 0.86f, 255, 200, 80 }, { 1.0f, 255, 245, 220 } };
+const HeatStop kQuenchStops[] = { { 0.0f, 26, 42, 51 }, { 0.3f, 43, 45, 46 }, { 0.7f, 90, 26, 10 }, { 1.0f, 163, 48, 12 } };
+ImU32 HeatCol(float t, bool a_quench = false, float a_dim = 0.0f)
+{
+	const HeatStop* s = a_quench ? kQuenchStops : kHeatStops;
+	const int       n = a_quench ? 4 : 7;
+	t = std::clamp(t, 0.0f, 1.0f);
+	int i = 0;
+	while (i + 2 < n && t > s[i + 1].t) {
+		++i;
+	}
+	const float k = std::clamp((t - s[i].t) / (s[i + 1].t - s[i].t), 0.0f, 1.0f);
+	float       c[3] = { s[i].r + (s[i + 1].r - s[i].r) * k, s[i].g + (s[i + 1].g - s[i].g) * k, s[i].b + (s[i + 1].b - s[i].b) * k };
+	const float d[3] = { 10, 8, 6 };  // (past the needle: darkened toward the plate's iron)
+	for (int j = 0; j < 3; ++j) {
+		c[j] += (d[j] - c[j]) * a_dim;
+	}
+	return IM_COL32(static_cast<int>(c[0]), static_cast<int>(c[1]), static_cast<int>(c[2]), 255);
+}
+// text at a size of its own (not its font's), letter-spaced
+float TextSz(ImDrawList* dl, ImFont* f, float sz, ImVec2 p, ImU32 c, const std::string& s, float track, bool draw = true)
+{
+	float       x = p.x;
+	const char* q = s.c_str();
+	const char* end = q + s.size();
+	while (q < end) {
+		const unsigned char ch = static_cast<unsigned char>(*q);
+		const int           len = ch < 0x80 ? 1 : ch < 0xE0 ? 2 : ch < 0xF0 ? 3 : 4;
+		const char*         e = (std::min)(q + len, end);
+		if (draw) {
+			dl->AddText(f, sz, ImVec2(x, p.y), c, q, e);
+		}
+		x += f->CalcTextSizeA(sz, FLT_MAX, 0.0f, q, e).x + track * sz;
+		q = e;
+	}
+	return x - p.x - (s.empty() ? 0.0f : track * sz);
+}
+// a rounded bar of the strip's colours, in thin columns (each its colour along it), darkened past the needle
+void GradBar(ImDrawList* dl, float x0, float y, float x1, float h, float r, float a_cut, bool a_quench)
+{
+	const float step = (std::max)(1.0f, S(2));
+	for (float x = x0; x < x1; x += step) {
+		const float xb = (std::min)(x1, x + step), xm = (x + xb) * 0.5f;
+		float       dy = 0.0f;
+		const float d = xm < x0 + r ? x0 + r - xm : xm > x1 - r ? xm - (x1 - r) : 0.0f;
+		if (d > 0.0f) {
+			dy = r - std::sqrt((std::max)(0.0f, r * r - d * d));
+		}
+		const float dim = xm > a_cut ? 0.66f : 0.0f;
+		const ImU32 ca = HeatCol((x - x0) / (x1 - x0), a_quench, dim), cb = HeatCol((xb - x0) / (x1 - x0), a_quench, dim);
+		dl->AddRectFilledMultiColor(ImVec2(x, y + dy), ImVec2(xb, y + h - dy), ca, cb, cb, ca);
 	}
 }
 
-// ---- the gauge: up top
+// ---- the gauge, up top: a forged plate (the user's pick of the previews). Its title and the metal's colour by
+// name; the bar, its band to work it in bracketed and labelled, the needle; the pass and what it means now
 void Gauge(float W, float /*H*/)
 {
 	const auto  h = g_work->hud();
 	auto*       dl = ImGui::GetBackgroundDrawList();
-	const float w = (std::min)(S(460), W * 0.9f), x0 = W * 0.5f - w * 0.5f, y0 = S(56);
-	ImFont*     ft = F.g30;
-	const float bh = S(8) + ft->FontSize * 1.05f + S(8) + S(12) + S(6) + F.g17->FontSize * 1.45f + S(10);
-	Band(dl, ImVec2(x0, y0), ImVec2(x0 + w, y0 + bh));
-	float             y = y0 + S(8);
-	const std::string t = Upper(Tr(h.title));
-	Text(dl, ft, ImVec2(W * 0.5f - Measure(ft, t, 0.09f) * 0.5f, y), kInkC, t, 0.09f);
-	y += ft->FontSize * 1.05f + S(8);
-	const float tx0 = x0 + S(26), tx1 = x0 + w - S(26), th = S(12);
-	HeatStrip(dl, tx0, y, tx1, th, h.quench);
-	if (h.z1 > h.z0) {  // the band to work it in
-		dl->AddRect(ImVec2(tx0 + (tx1 - tx0) * static_cast<float>(h.z0), y - S(2)), ImVec2(tx0 + (tx1 - tx0) * static_cast<float>(h.z1), y + th + S(2)), IM_COL32(159, 211, 138, 230), 0, 0,
-			(std::max)(1.5f, S(2)));
-	}
-	if (h.s0 >= 0 && !h.quench) {  // the heat's spread along the work
-		dl->AddRectFilled(ImVec2(tx0 + (tx1 - tx0) * static_cast<float>(Clamp(h.s0)), y + th + S(3)), ImVec2(tx0 + (tx1 - tx0) * static_cast<float>(Clamp(h.s1)) + 1, y + th + S(5)),
-			IM_COL32(235, 229, 214, 150));
-	}
-	dl->AddRect(ImVec2(tx0 - 1, y - 1), ImVec2(tx1 + 1, y + th + 1), IM_COL32(255, 255, 255, 51));
-	const float nx = tx0 + (tx1 - tx0) * static_cast<float>(Clamp(h.n));
-	dl->AddRectFilled(ImVec2(nx - S(3), y - S(6) - 1), ImVec2(nx + S(3), y + th + S(6) + 1), IM_COL32(0, 0, 0, 102));
-	dl->AddRectFilled(ImVec2(nx - S(2), y - S(6)), ImVec2(nx + S(2), y + th + S(6)), IM_COL32(255, 255, 255, 255));
-	y += th + S(6) + S(2);
+	const float w = (std::min)(S(540), W * 0.9f), x0 = W * 0.5f - w * 0.5f, y0 = S(34);
+	ImFont*     fl = F.g15b;
+	ImFont*     fn = F.g30;
 	ImFont*     fs = F.g17;
-	const ImU32 sc = ColourOf(h.subColour);
-	const std::string sub = Tr(h.sub);
-	const float pipW = h.pips ? S(14) * h.pips + S(12) : 0.0f;
-	const float sw = TW(fs, sub) + pipW, sx = W * 0.5f - sw * 0.5f;
-	dl->AddText(fs, fs->FontSize, ImVec2(sx, y), sc, sub.c_str());
-	if (h.pips) {
-		float       px = sx + TW(fs, sub) + S(12) + S(5);
-		const float py = y + fs->FontSize * 0.55f;
-		const ImU32 pc = sc == kDimC ? kInkC : sc;
-		for (int i = 0; i < h.pips; ++i) {
-			Pip(dl, ImVec2(px, py), S(5), pc, i < h.pipsOn, i == h.pipsHalf);
+	ImFont*     fz = F.g13;
+	const float nameSz = S(25), padT = S(12), padX = S(24), padB = S(14);
+	const float row1 = nameSz * 1.2f, barGap = S(30), barH = S(16), row3Gap = S(16), row3 = fs->FontSize * 1.25f;
+	const float ph = padT + row1 + barGap + barH + row3Gap + row3 + padB;
+	const ImVec2 a(x0, y0), b(x0 + w, y0 + ph);
+	const float  line = (std::max)(1.0f, S(1));
+	// the plate: a soft shadow under it, dark iron, a bronze edge and a fainter line inside that
+	for (int k = 3; k >= 1; --k) {
+		dl->AddRectFilled(ImVec2(a.x - S(2) * k, a.y + S(2) * k), ImVec2(b.x + S(2) * k, b.y + S(4) * k), IM_COL32(0, 0, 0, 34));
+	}
+	dl->AddRectFilled(a, b, IM_COL32(12, 10, 8, 219));
+	dl->AddRect(a, b, IM_COL32(201, 164, 107, 140), 0.0f, 0, line);
+	dl->AddRect(ImVec2(a.x + S(4), a.y + S(4)), ImVec2(b.x - S(4), b.y - S(4)), IM_COL32(201, 164, 107, 51), 0.0f, 0, line);
+	// the title, and the metal's colour by name (lit in its own colour)
+	float y = y0 + padT;
+	Text(dl, fl, ImVec2(x0 + padX, y + row1 - fl->FontSize * 1.15f), kDimC, Upper(Tr(h.title)), 0.24f);
+	std::string nm = Tr(h.heatName);
+	if (const auto c = nm.find(':'); c != std::string::npos) {
+		nm.resize(c);  // ("White: it's burning": the colour alone; what it means is below)
+	}
+	nm = Upper(nm);
+	const ImU32  hc = HeatCol(static_cast<float>(h.heat));
+	const float  nw = TextSz(dl, fn, nameSz, ImVec2(0, 0), 0, nm, 0.06f, false);
+	const ImVec2 np(x0 + w - padX - nw, y + (row1 - nameSz) * 0.5f);
+	for (int k = 0; k < 8; ++k) {
+		const float an = k * 0.785398f;
+		TextSz(dl, fn, nameSz, ImVec2(np.x + std::cos(an) * S(3), np.y + std::sin(an) * S(3)), Alpha(hc, 0.09f), nm, 0.06f);
+	}
+	TextSz(dl, fn, nameSz, np, hc, nm, 0.06f);
+	y += row1 + barGap;
+	// the bar: the strip's colours, dark past the needle, in a bronze rim
+	const float bx0 = x0 + padX, bx1 = x0 + w - padX, r = barH * 0.5f;
+	const float nx = bx0 + (bx1 - bx0) * static_cast<float>(Clamp(h.n));
+	GradBar(dl, bx0, y, bx1, barH, r, nx, h.quench);
+	dl->AddRect(ImVec2(bx0, y), ImVec2(bx1, y + barH), IM_COL32(201, 164, 107, 115), r, 0, line);
+	// the band to work it in: bracketed over and under the bar, and what it's for
+	if (h.z1 > h.z0) {
+		const float zx0 = bx0 + (bx1 - bx0) * static_cast<float>(h.z0), zx1 = bx0 + (bx1 - bx0) * static_cast<float>(h.z1);
+		const float t = (std::max)(1.5f, S(2));
+		const float yt = y - S(8), yb = y + barH + S(8);
+		dl->AddRectFilled(ImVec2(zx0, yt), ImVec2(zx1, yt + t), kOk);
+		dl->AddRectFilled(ImVec2(zx0, yt), ImVec2(zx0 + t, y - S(3)), kOk);
+		dl->AddRectFilled(ImVec2(zx1 - t, yt), ImVec2(zx1, y - S(3)), kOk);
+		dl->AddRectFilled(ImVec2(zx0, yb - t), ImVec2(zx1, yb), kOk);
+		dl->AddRectFilled(ImVec2(zx0, y + barH + S(3)), ImVec2(zx0 + t, yb), kOk);
+		dl->AddRectFilled(ImVec2(zx1 - t, y + barH + S(3)), ImVec2(zx1, yb), kOk);
+		const std::string zl = Upper(Tr(h.zoneLabel));
+		const float       zw = TextSz(dl, fz, fz->FontSize, ImVec2(0, 0), 0, zl, 0.22f, false);
+		TextSz(dl, fz, fz->FontSize, ImVec2((zx0 + zx1) * 0.5f - zw * 0.5f, y - S(24)), kOk, zl, 0.22f);
+	}
+	// the needle: a white line through the bar, a mark over it pointing down, a little glow
+	dl->AddRectFilled(ImVec2(nx - S(3), y - S(6)), ImVec2(nx + S(3), y + barH + S(6)), IM_COL32(255, 255, 255, 50));
+	dl->AddRectFilled(ImVec2(nx - S(1), y - S(6)), ImVec2(nx + S(1), y + barH + S(6)), IM_COL32(255, 255, 255, 255));
+	dl->AddTriangleFilled(ImVec2(nx - S(6), y - S(11)), ImVec2(nx + S(6), y - S(11)), ImVec2(nx, y - S(4)), IM_COL32(255, 255, 255, 255));
+	y += barH + row3Gap;
+	// the pass (diamonds: done, this one, still to come), and what it means now
+	const bool  passes = !h.quench && !g_work->forQuench();
+	const float cy = y + row3 * 0.5f;
+	if (passes) {
+		const int         p = (std::min)(g_work->pass(), 2);
+		const std::string pl = Upper(TrF("Pass {} of {}", p + 1, 3));
+		const float       pw = Text(dl, F.g14, ImVec2(x0 + padX, cy - F.g14->FontSize * 0.55f), kDimC, pl, 0.14f);
+		float             px = x0 + padX + pw + S(12);
+		for (int i = 0; i < 3; ++i) {
+			Pip(dl, ImVec2(px, cy), S(5), i <= p ? kLegend : kDimC, i < p, i == p);
 			px += S(14);
 		}
 	}
+	const std::string st = Tr(h.status);
+	const ImU32       sc = ColourOf(h.subColour);
+	dl->AddText(fs, fs->FontSize, ImVec2(x0 + w - padX - TW(fs, st), cy - fs->FontSize * 0.55f), sc, st.c_str());
 }
 
 // ---- the hint and the three bars, along the bottom
