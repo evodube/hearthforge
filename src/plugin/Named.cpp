@@ -26,17 +26,17 @@ namespace Named
 		RE::TESObjectWEAP* WeapSlot(int a_k)
 		{
 			auto* dh = RE::TESDataHandler::GetSingleton();
-			return dh ? dh->LookupForm<RE::TESObjectWEAP>(EspIds::kFirstWeapon + static_cast<RE::FormID>(a_k), EspIds::kPlugin) : nullptr;
+			return dh ? dh->LookupForm<RE::TESObjectWEAP>(EspIds::WeaponId(a_k), EspIds::kPlugin) : nullptr;
 		}
 		RE::TESObjectARMO* ArmoSlot(int a_k)
 		{
 			auto* dh = RE::TESDataHandler::GetSingleton();
-			return dh ? dh->LookupForm<RE::TESObjectARMO>(EspIds::kFirstArmor + static_cast<RE::FormID>(a_k), EspIds::kPlugin) : nullptr;
+			return dh ? dh->LookupForm<RE::TESObjectARMO>(EspIds::ArmorId(a_k), EspIds::kPlugin) : nullptr;
 		}
 		RE::BGSConstructibleObject* TemperSlot(bool a_armor, int a_k)
 		{
 			auto* dh = RE::TESDataHandler::GetSingleton();
-			return dh ? dh->LookupForm<RE::BGSConstructibleObject>((a_armor ? EspIds::kFirstArmorTemper : EspIds::kFirstWeaponTemper) + static_cast<RE::FormID>(a_k), EspIds::kPlugin) :
+			return dh ? dh->LookupForm<RE::BGSConstructibleObject>(a_armor ? EspIds::ArmorTemperId(a_k) : EspIds::WeaponTemperId(a_k), EspIds::kPlugin) :
 			            nullptr;
 		}
 
