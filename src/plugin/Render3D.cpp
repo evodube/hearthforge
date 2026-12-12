@@ -655,7 +655,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 			float3 c = spotC.rgb * sa / max(dm * dm, 0.01) * (sa > 0 ? SpotShadow(i.wpos, normalize(i.n)) : 1);
 			float  n2 = saturate(dot(N, Ls));
 			light += c * n2;
-			sp += spc * pow(saturate(dot(N, normalize(Ls + V))), g) * n2 * c;
+			sp += spc * pow(saturate(dot(N, normalize(Ls + V))), g) * n2 * min(c, 1.5);  // (a light close by: no blinding sheen)
 		}
 		[loop] for (int k = 0; k < (int)lpInfo.z; k++) {
 			float3 toP = ptPos[k].xyz - i.wpos;
@@ -665,7 +665,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 			float3 c = ptCol[k].rgb / (dm * dm + max(ptPos[k].w * ptPos[k].w, 0.01));  // (w: how soft it is up close, metres)
 			float  n2 = saturate(dot(N, Lp));
 			light += c * n2;
-			sp += spc * pow(saturate(dot(N, normalize(Lp + V))), g) * n2 * c;
+			sp += spc * pow(saturate(dot(N, normalize(Lp + V))), g) * n2 * min(c, 1.5);  // (the hot blade over the water: a glint, not a white sheet)
 		}
 	}
 	float3 env = 0;

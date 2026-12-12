@@ -2932,8 +2932,8 @@ namespace Scene
 					it.env = it.envMask = nullptr;
 					it.envScale = 0.0f;
 					it.specColor[0] = it.specColor[1] = it.specColor[2] = 1.0f;
-					it.specScale = 0.9f;
-					it.gloss = 80.0f;
+					it.specScale = 0.3f;  // (a glint of what's over it; brighter washed the trough white)
+					it.gloss = 120.0f;
 					it.alpha = 0.9f;
 					it.blend = true;
 					it.test = false;
