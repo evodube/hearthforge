@@ -961,9 +961,9 @@ namespace hf
 		m_sDraw = m_draw, m_sBevL = m_bevL, m_sBevR = m_bevR;
 		m_dirty = true;
 	}
-	void Forge::StepShown(double dt)  // eases toward the work's own progress: a blow's change forms in over about three seconds
+	void Forge::StepShown(double dt)  // follows the work's own progress: a blow's change lands with the blow (a tenth of a second), and nothing moves between blows
 	{
-		const double k = 1 - std::exp(-dt * 0.87);
+		const double k = 1 - std::exp(-dt * 22);
 		bool         moved = false;
 		for (auto [a, b] : { std::pair{ &m_sDraw, &m_draw }, std::pair{ &m_sBevL, &m_bevL }, std::pair{ &m_sBevR, &m_bevR } }) {
 			if (a->size() != b->size()) {
