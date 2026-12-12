@@ -2453,6 +2453,7 @@ namespace Scene
 		std::memcpy(g_place.ground, a_place.ground, sizeof(g_place.ground));
 		std::memcpy(g_place.lamp, a_place.lamp, sizeof(g_place.lamp));
 		std::memcpy(g_place.lampColor, a_place.lampColor, sizeof(g_place.lampColor));
+		g_place.lights = a_place.lights;
 	}
 
 	bool Project(const hb::Vec3& a_p, float& a_sx, float& a_sy)
@@ -2559,6 +2560,7 @@ namespace Scene
 			std::memcpy(f.ground, g_place.ground, sizeof(f.ground));
 			std::memcpy(f.lamp, g_place.lamp, sizeof(f.lamp));
 			std::memcpy(f.lampColor, g_place.lampColor, sizeof(f.lampColor));
+			f.lights = g_place.lights;
 		}
 		for (auto& p : g_props) {
 			if (!p.used || !p.placed || p.hidden || !p.node) {
@@ -2592,9 +2594,10 @@ namespace Scene
 				auto* efm = efp ? static_cast<RE::BSEffectShaderMaterial*>(efp->material) : nullptr;
 				// still water (a trough's): drawn with the look's water
 				const bool waterShape = !mat && !efm && p.look.water && prop && netimmerse_cast<RE::BSWaterShaderProperty*>(prop);
+				const bool skyShape = p.look.sky != 0;  // (the sky's own shader: drawn by the look)
 				Buffers bufs;
 				(void)rd;
-				if ((!mat && !efm && !waterShape) || !BuffersOf(a_geo, bufs)) {
+				if ((!mat && !efm && !waterShape && !skyShape) || !BuffersOf(a_geo, bufs)) {
 					return RE::BSVisit::BSVisitControl::kContinue;
 				}
 				Render3D::Item it;
@@ -2814,6 +2817,21 @@ namespace Scene
 				it.decal = lit && lit->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kDecal, RE::BSShaderProperty::EShaderPropertyFlag::kDynamicDecal);
 				std::memcpy(it.hollow, lk.hollow, sizeof(it.hollow));
 				it.hollowDepth = lk.hollowDepth;
+				if (skyShape) {
+					it.gameFx = lk.sky == 1 ? 4 : lk.sky == 2 ? 2 : 1;
+					it.order = lk.skyOrder;
+					it.noVertexColour = true;
+					it.diffuse = lk.skin;
+					it.normal = nullptr;
+					it.env = it.envMask = nullptr;
+					it.palette = nullptr;
+					it.fxA[0] = lk.skyColour[0], it.fxA[1] = lk.skyColour[1], it.fxA[2] = lk.skyColour[2], it.fxA[3] = lk.skyColour[3];
+					it.fxB[0] = 1.0f, it.fxB[1] = it.fxB[2] = it.fxB[3] = 0.0f;
+					it.blend = lk.sky != 1;
+					it.test = false;
+					it.shadow = false;
+					it.decal = false;
+				}
 				if (efm && lk.gameFx) {
 					// the game's effect shader: its texture's green through the palette (the row its base colour's
 					// alpha), base colour and scale, vertex colour and alpha; added, blended or opaque by the shape's

@@ -60,6 +60,12 @@ namespace Scene
 		bool  gameFx = false;
 		float fxBoost[2]{ 1, 1 };
 		float fxScroll = 0.0f;  // (a shape the mesh doesn't animate: its texture scrolled by name as the preview, by this time)
+		// a piece of the game's sky (its shapes have the sky's own shader, no textures: the game's weather gives them):
+		// 1 the dome (the sky's colours from the frame's lights), 2 blended, 3 added - drawn with skin as their texture,
+		// skyColour (linear) and its alpha, no vertex colours, behind everything (by skyOrder)
+		int   sky = 0;
+		float skyColour[4]{ 1, 1, 1, 1 };
+		int   skyOrder = -10;
 		// glow-mapped shapes (the forge's hot iron): lit from within by this colour (all 0: the material's own emissive)
 		float glowColor[3]{};
 		// a shape's animated values, as its mesh's own animation has them now (by its name, lower case; NaN: as it is)

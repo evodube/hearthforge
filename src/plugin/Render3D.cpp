@@ -38,6 +38,17 @@ cbuffer Frame : register(b0)
 	float4 lampPos;     // a lantern: where, w its reach (0 none)
 	float4 lampColor;
 	float4 fogC;        // rgb the fog's colour (linear), w its density per unit (exp2)
+	float4 lpInfo;      // the preview's lights: x on, y metres a unit, z how many points, w the environment's strength
+	float4 moonD;       // toward the moon
+	float4 moonC;
+	float4 ptPos[6];    // points (the fire, the lantern, the hot steel, a blow's flash, the light it's shown by)
+	float4 ptCol[6];
+	float4 spotP;       // the fire's spotlight: where, w the cosine of its cone
+	float4 spotD;       // which way it points, w the cosine inside its penumbra
+	float4 spotC;       // rgb, w on
+	row_major float4x4 spotViewProj;
+	float4 envTop, envHor, envGnd, envSun;  // the environment (the sky round it)
+	float4 skyTopC, skyHorC, skySunC;       // the sky's dome
 };
 cbuffer Object : register(b1)
 {
@@ -86,6 +97,7 @@ TextureCube  texEnv     : register(t2);
 Texture2D    texEnvMask : register(t3);
 Texture2D    texFlesh   : register(t5);
 Texture2D    texShadow  : register(t4);
+Texture2D    texSpotShadow : register(t12);  // the fire's spotlight's shadows
 Texture2D    texGlow    : register(t10);  // a glow map (the forge's hot coals)
 Texture2D    texPal     : register(t11);  // an effect's palette (greyscale to colour)
 SamplerState smpWrap    : register(s0);
@@ -175,6 +187,47 @@ float Shadow(float3 wp, float3 n)
 }
 
 float3 Lin(float3 c) { return pow(saturate(c), 2.2); }
+
+// the fire's spotlight's shadows (a perspective map)
+float SpotShadow(float3 wp, float3 n)
+{
+	float4 lp = mul(spotViewProj, float4(wp + n * (0.02 / max(lpInfo.y, 1e-4)), 1));
+	if (lp.w <= 0) return 1;
+	lp.xyz /= lp.w;
+	float2 uv = float2(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+	if (any(uv < 0) || any(uv > 1) || lp.z > 1 || lp.z < 0) return 1;
+	float s = 0, d = lp.z - 0.0004;
+	[unroll] for (int y = -1; y <= 1; y++)
+		[unroll] for (int x = -1; x <= 1; x++)
+			s += texSpotShadow.SampleCmpLevelZero(smpShadow, uv + float2(x, y) * params.y, d);
+	return s / 9;
+}
+
+// the preview's environment (what its metal and every surface sees all round): the sky by the hour above, the ground
+// below, the forge's glow, the sun (lab axes, z up)
+float3 EnvRad(float3 d)
+{
+	float3 c = d.z > 0 ? lerp(envHor.rgb, envTop.rgb, pow(d.z, 0.55)) : lerp(envHor.rgb, envGnd.rgb, smoothstep(0, 0.25, -d.z));
+	c += float3(1.4, 0.55, 0.18) * pow(saturate(dot(d, float3(-0.0995, 0.9947, 0.0497))), 5);
+	c += envSun.rgb * pow(saturate(dot(d, keyDir.xyz)), 24);
+	return c;
+}
+// the light a surface gets from it: its average round the normal, weighted by the angle (a ring of directions)
+float3 EnvDiffuse(float3 n)
+{
+	float3 t = normalize(abs(n.z) < 0.9 ? cross(n, float3(0, 0, 1)) : cross(n, float3(1, 0, 0)));
+	float3 b = cross(n, t);
+	float3 s = EnvRad(n) * 0.12;
+	float  w = 0.12;
+	[unroll] for (int k = 0; k < 8; k++) {
+		float a = k * 0.785398 + 0.39;
+		float3 r = t * cos(a) + b * sin(a);
+		s += EnvRad(n * 0.866 + r * 0.5) * 0.433;  // 30 degrees out (cos x sin)
+		s += EnvRad(n * 0.5 + r * 0.866) * 0.433;  // 60
+		w += 0.866;
+	}
+	return s / w;
+}
 
 )"
 R"(
@@ -584,6 +637,37 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		float gl = pow(saturate(dot(N, H)), 90) * nl * sh, glf = pow(saturate(dot(N, Hf)), 60) * nlf;
 		sp += (keyColor.rgb * gl + fire * glf) * 1.4 * fx.w * (0.6 + 0.4 * Noise3(i.opos * 5.0));
 	}
+	if (lpInfo.x > 0.5) {
+		// the preview's lights (three's on a Lambert surface, their intensity over pi): a hemisphere, the sky all round,
+		// the sun (its shadows), the moon, the fire's spotlight (shadows of its own), and points falling off with the
+		// square of the distance (in metres)
+		float  um = lpInfo.y;
+		float3 spc = spec.rgb * mask * norm * 3.14159;
+		light = lerp(ground.rgb, sky.rgb, N.z * 0.5 + 0.5) + EnvDiffuse(N) * lpInfo.w + moonC.rgb * saturate(dot(N, moonD.xyz));
+		light += keyColor.rgb * nl * sh;
+		sp = spc * pow(saturate(dot(N, H)), g) * nl * sh * keyColor.rgb;
+		if (spotC.w > 0.5) {
+			float3 toS = spotP.xyz - i.wpos;
+			float  ds = length(toS);
+			float3 Ls = toS / max(ds, 1e-3);
+			float  sa = smoothstep(spotP.w, spotD.w, dot(-Ls, spotD.xyz));
+			float  dm = ds * um;
+			float3 c = spotC.rgb * sa / max(dm * dm, 0.01) * (sa > 0 ? SpotShadow(i.wpos, normalize(i.n)) : 1);
+			float  n2 = saturate(dot(N, Ls));
+			light += c * n2;
+			sp += spc * pow(saturate(dot(N, normalize(Ls + V))), g) * n2 * c;
+		}
+		[loop] for (int k = 0; k < (int)lpInfo.z; k++) {
+			float3 toP = ptPos[k].xyz - i.wpos;
+			float  dp = length(toP);
+			float3 Lp = toP / max(dp, 1e-3);
+			float  dm = dp * um;
+			float3 c = ptCol[k].rgb / max(dm * dm, 0.01);
+			float  n2 = saturate(dot(N, Lp));
+			light += c * n2;
+			sp += spc * pow(saturate(dot(N, normalize(Lp + V))), g) * n2 * c;
+		}
+	}
 	float3 env = 0;
 	if (has.z) {
 		float3 R = reflect(-V, N);
@@ -616,13 +700,24 @@ float4 PSGameFx(VSOut i) : SV_Target
 	t.rgb = Lin(t.rgb);
 	float4 q = texPal.Sample(smpWrap, float2(clamp(t.g, 0.01, 0.99), clamp(fxA.w, 0.02, 0.98)));
 	q.rgb = Lin(q.rgb);
-	float3 vc = Lin(i.col.rgb);
+	bool   noVc = glowC.w < -1.5;  // (the sky's pieces: no vertex colour)
+	float3 vc = noVc ? 1 : Lin(i.col.rgb);
 	float3 c = fxA.rgb * (fxB.y > 0.5 ? q.rgb : t.rgb) * vc;
 	float  a = fxB.z > 0.5 ? q.a : t.a * fxA.w;
-	if (fxB.w > 0.5) a *= i.col.a;
+	if (fxB.w > 0.5 && !noVc) a *= i.col.a;
 	a = saturate(a);
-	if (glowC.w < -0.5) return float4(c * fxB.x, 1);  // (no blending: as it is)
+	if (abs(glowC.w + 1) < 0.5) return float4(c * fxB.x, 1);  // (no blending: as it is)
 	return float4(c * fxB.x * a, a);
+}
+
+// the sky's dome, as the preview's: the horizon's colour up to the sky's overhead, the sun's glow round it (no fog)
+float4 PSSkyDome(VSOut i) : SV_Target
+{
+	float3 d = normalize(i.wpos - camPos.xyz);
+	float3 c = lerp(skyHorC.rgb, skyTopC.rgb, pow(saturate(d.z * 1.6), 0.6));
+	float  s = saturate(dot(d, keyDir.xyz));
+	c += skySunC.rgb * (pow(s, 5) * 0.22 + pow(s, 48) * 0.5);
+	return float4(c, 1);
 }
 
 )"
@@ -1107,6 +1202,17 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			float lampPos[4];
 			float lampColor[4];
 			float fogC[4];
+			float lpInfo[4];
+			float moonD[4];
+			float moonC[4];
+			float ptPos[6][4];
+			float ptCol[6][4];
+			float spotP[4];
+			float spotD[4];
+			float spotC[4];
+			float spotViewProj[16];
+			float envTop[4], envHor[4], envGnd[4], envSun[4];
+			float skyTopC[4], skyHorC[4], skySunC[4];
 		};
 		struct CBObject
 		{
@@ -1211,6 +1317,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		ID3D11PixelShader*  g_psUp = nullptr;
 		ID3D11PixelShader*  g_psCompositeFx = nullptr;
 		ID3D11PixelShader*  g_psGameFx = nullptr;  // the game's effect meshes (the forge's fire)
+		ID3D11PixelShader*  g_psSkyDome = nullptr;  // the sky's dome
 		constexpr int       kBloomLevels = 6;
 		int                 g_bloomN = 0;
 		UINT                g_bw[kBloomLevels]{}, g_bh[kBloomLevels]{};
@@ -1256,6 +1363,9 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		ID3D11Texture2D*          g_shadow = nullptr;
 		ID3D11DepthStencilView*   g_shadowDSV = nullptr;
 		ID3D11ShaderResourceView* g_shadowSRV = nullptr;
+		ID3D11Texture2D*          g_spotShadow = nullptr;  // the fire's spotlight's
+		ID3D11DepthStencilView*   g_spotDSV = nullptr;
+		ID3D11ShaderResourceView* g_spotSRV = nullptr;
 
 		// the meshes waiting to be measured, and what came back
 		struct MeasureJob
@@ -1360,7 +1470,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			if (!vs("VSMain", &g_vs, true) || !vs("VSShadow", &g_vsShadow, false) || !vs("VSShadowCut", &g_vsShadowCut, false) || !vs("VSFull", &g_vsFull, false) || !vs("VSSprite", &g_vsSprite, false) ||
 				!ps("PSMain", &g_ps) || !ps("PSCut", &g_psCut) || !ps("PSSolid", &g_psSolid) || !ps("PSParity", &g_psParity) || !ps("PSParityBack", &g_psParityBack) || !ps("PSShadowCut", &g_psShadowCut) || !ps("PSSprite", &g_psSprite) || !ps("PSDown", &g_psDown) || !ps("PSBlur", &g_psBlur) || !ps("PSAverage", &g_psAverage) || !ps("PSBack", &g_psBack) ||
 				!ps("PSComposite", &g_psComposite) || !ps("PSFx", &g_psFx) || !ps("PSBright", &g_psBright) || !ps("PSDown5", &g_psDown5) || !ps("PSUp", &g_psUp) ||
-				!ps("PSCompositeFx", &g_psCompositeFx) || !ps("PSGameFx", &g_psGameFx)) {
+				!ps("PSCompositeFx", &g_psCompositeFx) || !ps("PSGameFx", &g_psGameFx) || !ps("PSSkyDome", &g_psSkyDome)) {
 				return false;
 			}
 			{
@@ -1519,6 +1629,10 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
 			srv.Texture2D.MipLevels = 1;
 			a_dev->CreateShaderResourceView(g_shadow, &srv, &g_shadowSRV);
+			if (SUCCEEDED(a_dev->CreateTexture2D(&td, nullptr, &g_spotShadow))) {  // (the fire's spotlight's, the same size)
+				a_dev->CreateDepthStencilView(g_spotShadow, &dsv, &g_spotDSV);
+				a_dev->CreateShaderResourceView(g_spotShadow, &srv, &g_spotSRV);
+			}
 			spdlog::info("Lab renderer ready");
 			return g_shadowDSV && g_shadowSRV;
 		}
@@ -1979,6 +2093,11 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		{
 			return { 2 / (r - l), 0, 0, -(r + l) / (r - l), 0, 2 / (t - b), 0, -(t + b) / (t - b), 0, 0, 1 / (n - f), n / (n - f), 0, 0, 0, 1 };
 		}
+		M4 Persp(float a_fovY, float n, float f)  // (square, as the camera's: depth 0 near, 1 far)
+		{
+			const float t = 1.0f / std::tan(a_fovY * 0.5f);
+			return { t, 0, 0, 0, 0, t, 0, 0, 0, 0, f / (n - f), n * f / (n - f), 0, 0, -1, 0 };
+		}
 
 		std::chrono::steady_clock::time_point g_t0 = std::chrono::steady_clock::now();
 	}
@@ -1999,7 +2118,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			static const std::pair<const char*, const char*> kAll[] = { { "VSMain", "vs_5_0" }, { "VSShadow", "vs_5_0" }, { "VSShadowCut", "vs_5_0" }, { "VSFull", "vs_5_0" }, { "PSAverage", "ps_5_0" },
 				{ "VSSprite", "vs_5_0" }, { "PSMain", "ps_5_0" }, { "PSCut", "ps_5_0" }, { "PSSolid", "ps_5_0" }, { "PSParity", "ps_5_0" }, { "PSParityBack", "ps_5_0" },
 				{ "PSShadowCut", "ps_5_0" }, { "PSSprite", "ps_5_0" }, { "PSDown", "ps_5_0" }, { "PSBlur", "ps_5_0" }, { "PSBack", "ps_5_0" }, { "PSComposite", "ps_5_0" },
-				{ "VSFx", "vs_5_0" }, { "PSFx", "ps_5_0" }, { "PSBright", "ps_5_0" }, { "PSDown5", "ps_5_0" }, { "PSUp", "ps_5_0" }, { "PSCompositeFx", "ps_5_0" }, { "PSGameFx", "ps_5_0" } };
+				{ "VSFx", "vs_5_0" }, { "PSFx", "ps_5_0" }, { "PSBright", "ps_5_0" }, { "PSDown5", "ps_5_0" }, { "PSUp", "ps_5_0" }, { "PSCompositeFx", "ps_5_0" }, { "PSGameFx", "ps_5_0" }, { "PSSkyDome", "ps_5_0" } };
 			for (const auto& [e, t] : kAll) {
 				auto* b = CompileNow(e, t);
 				std::lock_guard lk(g_preMtx);
@@ -2465,6 +2584,42 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		fr.params[0] = time;
 		fr.params[1] = 1.0f / kShadow;
 		fr.params[2] = g_frame.exposure;
+		// the preview's lights
+		M4         spotVP{};
+		const auto& L = g_frame.lights;
+		const bool  spotOn = L.on && L.spot && g_spotDSV && g_spotSRV;
+		if (L.on) {
+			fr.lpInfo[0] = 1.0f;
+			fr.lpInfo[1] = L.unitM;
+			fr.lpInfo[2] = static_cast<float>((std::min)(L.points, 6));
+			fr.lpInfo[3] = L.envIntensity;
+			std::memcpy(fr.moonD, L.moonDir, sizeof(float) * 3);
+			std::memcpy(fr.moonC, L.moonColor, sizeof(float) * 3);
+			for (int k = 0; k < (std::min)(L.points, 6); ++k) {
+				std::memcpy(fr.ptPos[k], L.point[k], sizeof(float) * 3);
+				std::memcpy(fr.ptCol[k], L.pointColor[k], sizeof(float) * 3);
+			}
+			for (int k = 0; k < 3; ++k) {
+				fr.envTop[k] = L.envTop[k], fr.envHor[k] = L.envHor[k], fr.envGnd[k] = L.envGround[k], fr.envSun[k] = L.envSun[k];
+				fr.skyTopC[k] = L.skyTop[k], fr.skyHorC[k] = L.skyHorizon[k], fr.skySunC[k] = L.skySun[k];
+			}
+			if (spotOn) {
+				float d[3] = { L.spotAt[0] - L.spotPos[0], L.spotAt[1] - L.spotPos[1], L.spotAt[2] - L.spotPos[2] };
+				const float dl = (std::max)(1e-4f, std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
+				for (auto& v : d) {
+					v /= dl;
+				}
+				std::memcpy(fr.spotP, L.spotPos, sizeof(float) * 3);
+				fr.spotP[3] = std::cos(L.spotAngle);
+				std::memcpy(fr.spotD, d, sizeof(d));
+				fr.spotD[3] = std::cos(L.spotAngle * (1.0f - L.spotPenumbra));
+				std::memcpy(fr.spotC, L.spotColor, sizeof(float) * 3);
+				fr.spotC[3] = 1.0f;
+				const float up[3] = { std::abs(d[2]) > 0.95f ? 1.0f : 0.0f, 0.0f, std::abs(d[2]) > 0.95f ? 0.0f : 1.0f };
+				spotVP = Mul(Persp(L.spotAngle * 2.0f, L.spotNear, L.spotFar), LookAt(L.spotPos, L.spotAt, up));
+				std::memcpy(fr.spotViewProj, spotVP.data(), sizeof(fr.spotViewProj));
+			}
+		}
 		Upload(c, g_cbFrame, fr);
 		ID3D11Buffer* cbs[2] = { g_cbFrame, g_cbObject };
 		c->VSSetConstantBuffers(0, 2, cbs);
@@ -2534,7 +2689,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			for (int k = 0; k < 3; ++k) {
 				ob.glowC[k] = it.glowColor[k];
 			}
-			ob.glowC[3] = it.gameFx == 3 ? -1.0f : it.glow ? 1.0f : 0.0f;
+			ob.glowC[3] = it.gameFx == 3 ? -1.0f : it.noVertexColour ? -2.0f : it.glow ? 1.0f : 0.0f;
 			Upload(c, g_cbObject, ob);
 			return true;
 		};
@@ -2557,6 +2712,23 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 					c->DrawIndexed(it.indexCount, 0, 0);
 				}
 			}
+			// the fire's spotlight's shadows: the same, seen from it (its matrix in the shadow camera's place for now)
+			if (spotOn) {
+				CBFrame sf = fr;
+				std::memcpy(sf.lightViewProj, spotVP.data(), sizeof(sf.lightViewProj));
+				Upload(c, g_cbFrame, sf);
+				c->OMSetRenderTargets(0, nullptr, g_spotDSV);
+				c->ClearDepthStencilView(g_spotDSV, D3D11_CLEAR_DEPTH, 1.0f, 0);
+				for (const auto& it : g_frame.items) {
+					if (!it.blend && it.shadow && !it.gameFx && bindMesh(it)) {
+						const bool cut = HasClips(it);
+						c->VSSetShader(cut ? g_vsShadowCut : g_vsShadow, nullptr, 0);
+						c->PSSetShader(cut ? g_psShadowCut : nullptr, nullptr, 0);
+						c->DrawIndexed(it.indexCount, 0, 0);
+					}
+				}
+				Upload(c, g_cbFrame, fr);
+			}
 		}
 
 		// 4. the lab, lit, into our multisampled HDR target; then the fire and the steam
@@ -2571,6 +2743,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			c->VSSetShader(g_vs, nullptr, 0);
 			c->PSSetShader(g_ps, nullptr, 0);
 			c->PSSetShaderResources(4, 1, &g_shadowSRV);
+			c->PSSetShaderResources(12, 1, spotOn ? &g_spotSRV : &g_shadowSRV);  // (unused without the spotlight)
 			auto drawPass = [&](bool a_blend) {
 				c->OMSetBlendState(a_blend ? g_bsPremul : g_bsOpaque, nullptr, 0xFFFFFFFF);
 				c->OMSetDepthStencilState(a_blend ? g_dsRead : g_dsOn, 0);
@@ -2586,6 +2759,35 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 					c->PSSetShader((fm > 0.5f && fm < 2.5f) ? g_psCut : g_ps, nullptr, 0);
 					c->DrawIndexed(it.indexCount, 0, 0);
 				}
+			};
+			// the game's effect meshes (the forge's flames, glow and embers) and the sky's pieces, as the game draws them:
+			// by their order (the sky's dome, its stars, clouds, sun and moons), then opaque, blended, added
+			auto drawGameFx = [&](bool a_sky) {
+				std::vector<const Item*> fx;
+				for (const auto& it : g_frame.items) {
+					if (it.gameFx && (it.order < 0) == a_sky) {
+						fx.push_back(&it);
+					}
+				}
+				auto rank = [](int m) { return m == 4 ? 0 : m == 3 ? 1 : m == 2 ? 2 : 3; };
+				std::stable_sort(fx.begin(), fx.end(), [&](const Item* x, const Item* y) { return x->order != y->order ? x->order < y->order : rank(x->gameFx) < rank(y->gameFx); });
+				for (const auto* p : fx) {
+					const auto& it = *p;
+					const int   m = it.gameFx;
+					ID3D11PixelShader* ps = m == 4 ? g_psSkyDome : g_psGameFx;
+					if (!ps || !bindMesh(it)) {
+						continue;
+					}
+					c->PSSetShader(ps, nullptr, 0);
+					c->OMSetBlendState(m >= 3 ? g_bsOpaque : m == 2 ? g_bsPremul : g_bsAdd, nullptr, 0xFFFFFFFF);
+					c->OMSetDepthStencilState(m >= 3 ? g_dsOn : g_dsRead, 0);
+					ID3D11ShaderResourceView* t[1] = { it.diffuse };
+					c->PSSetShaderResources(0, 1, t);
+					c->PSSetShaderResources(11, 1, &it.palette);
+					c->DrawIndexed(it.indexCount, 0, 0);
+				}
+				ID3D11ShaderResourceView* none2[2]{};
+				c->PSSetShaderResources(10, 2, none2);
 			};
 			drawPass(false);
 			// the cut pieces' faces: for each, its skin's whole mesh counts surfaces into the stencil, then the face
@@ -2619,28 +2821,10 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 				c->DrawIndexed(h.indexCount, 0, 0);
 			}
 			c->PSSetShader(g_ps, nullptr, 0);
+			drawGameFx(true);  // (the sky, behind everything, before what's see-through)
+			c->PSSetShader(g_ps, nullptr, 0);
 			drawPass(true);
-			// the game's effect meshes (the forge's flames, glow and embers): the opaque ones, then the blended, then
-			// the added, each by its own blending
-			if (g_psGameFx) {
-				c->PSSetShader(g_psGameFx, nullptr, 0);
-				for (const int mode : { 3, 2, 1 }) {
-					c->OMSetBlendState(mode == 3 ? g_bsOpaque : mode == 2 ? g_bsPremul : g_bsAdd, nullptr, 0xFFFFFFFF);
-					c->OMSetDepthStencilState(mode == 3 ? g_dsOn : g_dsRead, 0);
-					for (const auto& it : g_frame.items) {
-						if (it.gameFx != mode || !bindMesh(it)) {
-							continue;
-						}
-						ID3D11ShaderResourceView* t[1] = { it.diffuse };
-						c->PSSetShaderResources(0, 1, t);
-						c->PSSetShaderResources(11, 1, &it.palette);
-						c->DrawIndexed(it.indexCount, 0, 0);
-					}
-				}
-				ID3D11ShaderResourceView* none2[2]{};
-				c->PSSetShaderResources(10, 2, none2);
-				c->PSSetShader(g_ps, nullptr, 0);
-			}
+			drawGameFx(false);
 			// the glass, over all else: every far wall, then every near wall
 			c->OMSetBlendState(g_bsPremul, nullptr, 0xFFFFFFFF);
 			c->OMSetDepthStencilState(g_dsRead, 0);
@@ -2733,6 +2917,8 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			}
 			ID3D11ShaderResourceView* none[6]{};
 			c->PSSetShaderResources(0, 6, none);
+			ID3D11ShaderResourceView* noSpot = nullptr;
+			c->PSSetShaderResources(12, 1, &noSpot);
 			ID3D11RenderTargetView* noRT = nullptr;
 			c->OMSetRenderTargets(1, &noRT, nullptr);
 			if (g_msaa > 1) {

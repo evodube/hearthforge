@@ -124,6 +124,8 @@ namespace smithy
 		double                    scroll = 0.0;
 	} g_s;
 
+	void BuildSky();
+
 	Scene::Id Piece(const char* a_model, const Layout& a_at, std::vector<std::string> a_hide)
 	{
 		const auto id = Scene::Add(a_model);
@@ -181,6 +183,7 @@ namespace smithy
 				g_s.yard.push_back(id);
 			}
 		};
+		BuildSky();
 		const char* w = "architecture\\whiterun\\wrcitywalls\\wrwallstr01.nif";
 		const char* c = "architecture\\whiterun\\wrcitywalls\\wrwallcap01.nif";
 		wall(w, { kYC.x, kYH, kYC.z - kYR }, 0);
@@ -364,65 +367,8 @@ namespace smithy
 		}
 	}
 
-	// ---------------------------------------------------------------- the floor, the water, the sky
+	// ---------------------------------------------------------------- the floor and the sky
 	std::vector<Render3D::Item> g_items;
-	ID3D11ShaderResourceView *  g_skyDay = nullptr, *g_skyNight = nullptr;
-	double Hash2(int i, int j)
-	{
-		std::uint32_t n = static_cast<std::uint32_t>(i) * 374761393u + static_cast<std::uint32_t>(j) * 668265263u;
-		n = (n ^ (n >> 13)) * 1274126177u;
-		return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0;
-	}
-	double Noise2(double x, double y)
-	{
-		const int    xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
-		const double fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-		return Lerp(Lerp(Hash2(xi, yi), Hash2(xi + 1, yi), u), Lerp(Hash2(xi, yi + 1), Hash2(xi + 1, yi + 1), u), v);
-	}
-	double Fbm(double x, double y)
-	{
-		double c = 0, amp = 0.5, f = 1;
-		for (int o = 0; o < 6; ++o) {
-			c += Noise2(x * f + o * 17.3, y * f - o * 9.1) * amp;
-			amp *= 0.5, f *= 2.03;
-		}
-		return c;
-	}
-	// the sky's two looks: by day blue overhead, paler to the horizon, with clouds; by night deep blue and stars
-	void MakeSky()
-	{
-		if (g_skyDay && g_skyNight) {
-			return;
-		}
-		const int                 Wd = 1024, Hd = 256;
-		std::vector<std::uint8_t> day(Wd * Hd * 4), night(Wd * Hd * 4);
-		for (int y = 0; y < Hd; ++y) {
-			const double v = static_cast<double>(y) / (Hd - 1);  // 0 overhead .. 1 the horizon
-			for (int x = 0; x < Wd; ++x) {
-				const double u = static_cast<double>(x) / Wd;
-				// the clouds on a layer overhead: further off toward the horizon (u round, the distance out)
-				const double r = std::tan(std::min(1.45, v * kPi / 2)), cx = std::cos(u * 2 * kPi) * r * 2.2, cy = std::sin(u * 2 * kPi) * r * 2.2;
-				const double cl = Smooth(0.48, 0.78, Fbm(cx + 3.1, cy + 1.7)) * (1 - Smooth(0.7, 1.0, v));
-				const double top[3] = { 0.27, 0.45, 0.72 }, hor[3] = { 0.70, 0.78, 0.86 };
-				auto*        d = &day[(y * Wd + x) * 4];
-				for (int k = 0; k < 3; ++k) {
-					const double c = Lerp(top[k], hor[k], std::pow(v, 1.6));
-					d[k] = static_cast<std::uint8_t>(std::clamp(Lerp(c, 0.95, cl * 0.85) * 255.0, 0.0, 255.0));
-				}
-				d[3] = 255;
-				const double ntop[3] = { 0.02, 0.03, 0.07 }, nhor[3] = { 0.06, 0.08, 0.13 };
-				const double star = Hash2(x * 7 + 1, y * 13 + 5) > 0.9975 ? 0.6 + 0.4 * Hash2(x, y) : 0.0;
-				auto*        n = &night[(y * Wd + x) * 4];
-				for (int k = 0; k < 3; ++k) {
-					const double c = Lerp(ntop[k], nhor[k], std::pow(v, 1.4)) + star * (1 - v);
-					n[k] = static_cast<std::uint8_t>(std::clamp(c * 255.0, 0.0, 255.0));
-				}
-				n[3] = 255;
-			}
-		}
-		g_skyDay = Render3D::MakeTexture(Wd, Hd, day);
-		g_skyNight = Render3D::MakeTexture(Wd, Hd, night);
-	}
 	void MakeItems()
 	{
 		if (!g_items.empty()) {
@@ -430,52 +376,67 @@ namespace smithy
 		}
 		auto* dirt = Scene::Texture("textures\\landscape\\dirt02.dds");
 		auto* dirtN = Scene::Texture("textures\\landscape\\dirt02_n.dds");
-		{
-			Mesh      m;  // the ground: 40 m across, the dirt repeated 18 times
-			const int b0 = m.base();
-			for (int k = 0; k < 4; ++k) {
-				const double x = (k == 1 || k == 2) ? 20 : -20, z = k >= 2 ? 20 : -20;
-				m.Vert({ x, -0.002, z }, { 0, 1, 0 }, { 1, 0, 0 }, (x + 20) / 40 * 18, (z + 20) / 40 * 18);
-			}
-			m.Tri(b0, b0 + 2, b0 + 1);
-			m.Tri(b0, b0 + 3, b0 + 2);
-			auto it = MeshItem(std::move(m), 1, dirt, dirtN, 0xffffff, 6, 0.0);
-			it.shadow = false;
-			g_items.push_back(std::move(it));
+		if (!dirt) {
+			return;  // (the textures aren't there yet: again next frame)
 		}
-		MakeSky();
-		if (g_skyDay && g_skyNight) {
-			Mesh         m;
-			const int    rings = 24, segs = 64;
-			const double Rd = 34.0;
-			const int    b0 = m.base();
-			for (int j = 0; j <= rings; ++j) {
-				const double el = static_cast<double>(j) / rings * kPi / 2 - 0.08;
-				for (int i = 0; i <= segs; ++i) {
-					const double az = static_cast<double>(i) / segs * 2 * kPi;
-					const V      d{ std::cos(el) * std::cos(az), std::sin(el), std::cos(el) * std::sin(az) };
-					m.Vert(kYC + d * Rd, d * -1.0, { -std::sin(az), 0, std::cos(az) }, static_cast<double>(i) / segs, 1.0 - std::max(0.0, el) / (kPi / 2));
-				}
-			}
-			for (int j = 0; j < rings; ++j) {
-				for (int i = 0; i < segs; ++i) {
-					const int a = b0 + j * (segs + 1) + i, b = a + segs + 1;
-					m.Tri(a, b, a + 1);
-					m.Tri(b, b + 1, a + 1);
-				}
-			}
-			auto it = MeshItem(std::move(m), 3, g_skyDay, nullptr, 0xffffff, 1, 0.0);
-			it.unlit = true;
-			it.shadow = false;
-			it.lift[3] = 0.0f;
-			g_items.push_back(std::move(it));
+		Mesh      m;  // the ground: 40 m across, the dirt repeated 18 times
+		const int b0 = m.base();
+		for (int k = 0; k < 4; ++k) {
+			const double x = (k == 1 || k == 2) ? 20 : -20, z = k >= 2 ? 20 : -20;
+			m.Vert({ x, -0.002, z }, { 0, 1, 0 }, { 1, 0, 0 }, (x + 20) / 40 * 18, (z + 20) / 40 * 18);
 		}
-		if (!dirt || !g_skyDay || !g_skyNight) {
-			g_items.clear();  // (the textures aren't there yet: again next frame)
+		m.Tri(b0, b0 + 2, b0 + 1);
+		m.Tri(b0, b0 + 3, b0 + 2);
+		auto it = MeshItem(std::move(m), 1, dirt, dirtN, 0xffffff, 6, 0.0);
+		it.shadow = false;
+		g_items.push_back(std::move(it));
+	}
+
+	// The sky, as the preview's: the game's own atmosphere dome (coloured by the hour), its stars and galaxy, three of
+	// its cloud layers (drifting), its sun and its two moons, all round the eye wherever it is. (The game gives these
+	// meshes their textures by its weather; the preview's, the same, are given here.) 34 m round, the sizes as the
+	// preview's at its 60
+	constexpr double kSkyR = 34.0;
+	struct SkyPieces
+	{
+		Scene::Id dome = -1, stars = -1, galaxy = -1;
+		Scene::Id clouds[3]{ -1, -1, -1 };
+		double    cloudOff[3]{};
+		double    showLight = 0.0;
+	} g_sky;
+	const char* const kCloudShape[3] = { "07_cddome_horizon", "09_cdtop", "14_cdlower" };
+	const char* const kCloudTex[3] = { "textures\\sky\\skyrimcloudshorizon01.dds", "textures\\sky\\skyrimcloudsupper01.dds", "textures\\sky\\skyrimcloudslower01.dds" };
+	constexpr double  kCloudSpeed[3] = { 0.0016, 0.001, 0.0022 };
+	Scene::Id SkyPiece(const char* a_model, std::vector<std::string> a_keep, int a_kind, int a_order)
+	{
+		const auto id = Scene::Add(a_model);
+		if (id < 0) {
+			spdlog::warn("The game's sky mesh {} didn't load: the sky is without it", a_model);
+			return id;
+		}
+		if (!a_keep.empty()) {
+			Scene::KeepShapes(id, std::move(a_keep));
+		}
+		auto& lk = Scene::LookOf(id);
+		lk.sky = a_kind;
+		lk.skyOrder = a_order;
+		lk.occludes = false;
+		lk.shadow = false;
+		Scene::Place(id, {}, Quat{}, 1.0f);
+		return id;
+	}
+	void BuildSky()
+	{
+		g_sky = {};
+		g_sky.dome = SkyPiece("sky\\atmosphere.nif", {}, 1, -20);
+		g_sky.stars = SkyPiece("sky\\stars.nif", { "skyrimstars" }, 3, -19);
+		g_sky.galaxy = SkyPiece("sky\\stars.nif", { "skyrimgalaxy" }, 3, -19);
+		for (int k = 0; k < 3; ++k) {
+			g_sky.clouds[k] = SkyPiece("sky\\clouds.nif", { kCloudShape[k] }, 2, -18 + k);
 		}
 	}
-	const std::vector<Render3D::Item>& Items() { return g_items; }
 
+	// ---------------------------------------------------------------- the hour and the light, as the preview's
 	// the hour the smithy is lit by: the game's own, or always day or always night (the settings)
 	double Hour()
 	{
@@ -489,67 +450,177 @@ namespace smithy
 			}
 		}
 	}
-	double Day()
+	struct C3
 	{
-		const double h = Hour();
-		return Smooth(5.0, 8.0, h) * (1.0 - Smooth(17.5, 20.5, h));
+		double r = 0, g = 0, b = 0;
+		C3     operator*(double k) const { return { r * k, g * k, b * k }; }
+		C3     operator+(const C3& o) const { return { r + o.r, g + o.g, b + o.b }; }
+	};
+	double SrgbToLin(double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
+	double LinToSrgb(double c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055; }
+	C3     Rgb(double r, double g, double b) { return { SrgbToLin(r), SrgbToLin(g), SrgbToLin(b) }; }  // three's setRGB(.., SRGB)
+	C3     Hex(int h) { return Rgb(((h >> 16) & 255) / 255.0, ((h >> 8) & 255) / 255.0, (h & 255) / 255.0); }
+	C3     Mix(const C3& a, const C3& b, double t) { return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t }; }
+	void   Put(float* a_out, const C3& c, double k = 1.0)
+	{
+		a_out[0] = static_cast<float>(c.r * k), a_out[1] = static_cast<float>(c.g * k), a_out[2] = static_cast<float>(c.b * k);
+	}
+	void PutV(float* a_out, const Vec3& v) { a_out[0] = static_cast<float>(v.x), a_out[1] = static_cast<float>(v.y), a_out[2] = static_cast<float>(v.z); }
+	double SStep(double a, double b, double x) { return Smooth(a, b, x); }
+
+	// a sprite of the sky (the sun, its glare, a moon), facing the eye: a square of the game's texture
+	Render3D::Item SkySprite(std::uint64_t a_key, const char* a_tex, const V& a_at, const V& a_right, const V& a_up, double a_size, const C3& a_col, double a_alpha, bool a_add)
+	{
+		Mesh       m;
+		const int  b0 = m.base();
+		const double h = a_size * 0.5;
+		const V    n = a_right.Cross(a_up);
+		m.Vert(a_at - a_right * h + a_up * h, n, a_right, 0, 0);
+		m.Vert(a_at + a_right * h + a_up * h, n, a_right, 1, 0);
+		m.Vert(a_at + a_right * h - a_up * h, n, a_right, 1, 1);
+		m.Vert(a_at - a_right * h - a_up * h, n, a_right, 0, 1);
+		m.Tri(b0, b0 + 1, b0 + 2);
+		m.Tri(b0, b0 + 2, b0 + 3);
+		auto it = MeshItem(std::move(m), a_key, Scene::Texture(a_tex), nullptr, 0xffffff, 1, 0.0);
+		it.gameFx = a_add ? 1 : 2;
+		it.order = -15;
+		it.noVertexColour = true;
+		Put(it.fxA, a_col);
+		it.fxA[3] = static_cast<float>(a_alpha);
+		it.fxB[0] = 1.0f;
+		it.blend = true;
+		it.shadow = false;
+		return it;
 	}
 
-	// The place and its light, each frame, by the game's hour: by night the forge's fire throws the shadows, a cold
-	// night fill and the dark closing in; by day the sun across the sky and a daylit haze, dawn and dusk between. The
-	// lamp is the hot steel's own glow (and a blow's flash)
-	void Place(double a_fire, const V* a_glowAt, double a_glow)
+	std::vector<Render3D::Item> g_frameItems;
+	const std::vector<Render3D::Item>& Items() { return g_frameItems; }
+
+	// The place and its light, each frame, by the hour, as the preview's: the sky's colours, the sun across it and the
+	// moons, the fog; three's lights (a hemisphere, the sky all round, the sun and its shadows, the moon, the fire's
+	// point light and its spotlight with shadows, the lantern, the hot steel's glow, a blow's flash, the light the
+	// finished piece is shown by), their intensity over pi (three's on a Lambert surface)
+	void Place(const hf::Forge& a_w, double a_dt)
 	{
 		MakeItems();
+		constexpr double kInvPi = 1.0 / 3.14159265358979;
+		const double h = Hour();
+		const double ph = 2 * kPi * (h - 6.25) / 24, e = std::sin(ph);  // the sun's height: up at 6:15, highest at 12:15, down at 18:15
+		const V      s0 = V{ -std::cos(ph), 0, -std::sin(ph) - 0.45 }.Normalized();
+		const V      sunDir = (s0 * std::cos(e * 1.08) + V{ 0, std::sin(e * 1.08), 0 }).Normalized();
+		const double day = SStep(-0.06, 0.32, e), dusk = std::exp(-std::pow(e / 0.17, 2)), night = 1 - SStep(-0.24, 0.0, e);
+		const C3     topDay = Rgb(.27, .45, .72), horDay = Rgb(.70, .78, .86), topDusk = Rgb(.22, .22, .40), horDusk = Rgb(.98, .55, .28);
+		const C3     topNight = Rgb(.012, .018, .04), horNight = Rgb(.04, .055, .09), sunHi = Rgb(1, .95, .86), sunLo = Rgb(1, .58, .3);
+		const C3     cloudDay = Rgb(.95, .95, .97), cloudDusk = Rgb(1, .66, .5), cloudNight = Rgb(.07, .08, .11);
+		const C3     gndDay = Rgb(.42, .35, .28), gndNight = Rgb(.07, .05, .04), hemiNight = Hex(0x3a4560), hemiDay = Rgb(.62, .72, .86);
+		const C3     top = Mix(Mix(topNight, topDay, day), topDusk, dusk * 0.45), hor = Mix(Mix(horNight, horDay, day), horDusk, dusk * 0.8);
+		const C3     sunC = Mix(sunLo, sunHi, SStep(0.05, 0.45, e)) * SStep(-0.1, 0.05, e);
+		const double fire = a_w.fire(), flick = 0.9 + 0.1 * std::sin(g_clock * 13.1) * std::sin(g_clock * 7.3);
+
 		Render3D::Frame f;
 		f.own = true;
-		const double hour = Hour(), day = Day();
-		auto         mix = [day](double a, double b) { return static_cast<float>(a + (b - a) * day); };
-		const double nightBg[3] = { 0.024, 0.031, 0.043 }, dayBg[3] = { 0.58, 0.66, 0.74 };
-		const double nightFog[3] = { Lin(0x06), Lin(0x08), Lin(0x0b) }, dayFog[3] = { 0.30, 0.38, 0.48 };
-		for (int k = 0; k < 3; ++k) {
-			f.backdrop[k] = mix(nightBg[k], dayBg[k]);
-			f.fogColor[k] = mix(nightFog[k], dayFog[k]);
-		}
-		f.fog = static_cast<float>((0.05 + (0.02 - 0.05) * day) * kS);
-		const V      fireDir = (hf::kFire + V{ 0, 0.2, 0.5 } - V{ 0.6, 0.6, 0 }).Normalized();
-		const double t = std::clamp((hour - 6.0) / 12.0, 0.0, 1.0) * kPi;
-		const V      sunDir = V{ -std::cos(t) * 0.8, 0.45 + 0.4 * std::sin(t), std::sin(t) * 0.6 + 0.35 }.Normalized();
-		const V      toKey = (fireDir * (1 - day) + sunDir * day).Normalized();
-		const Vec3   kd = DirLab(toKey);
-		f.keyDir[0] = static_cast<float>(kd.x), f.keyDir[1] = static_cast<float>(kd.y), f.keyDir[2] = static_cast<float>(kd.z);
-		const double flick = 0.92 + 0.08 * std::sin(g_clock * 7.3) * std::sin(g_clock * 3.1 + 1.0);
-		const double kk = (0.9 + 0.6 * a_fire) * flick, low = 1.0 - std::abs(std::cos(t)) * 0.45;
-		const double fire[3] = { Lin(0xff) * kk, Lin(0x8a) * kk, Lin(0x3c) * kk }, sun[3] = { 1.65 * low, 1.52 * low * low, 1.32 * low * low * low };
-		const double nSky[3] = { Lin(0x3a) * 0.9, Lin(0x45) * 0.9, Lin(0x60) * 0.9 }, dSky[3] = { 0.42, 0.5, 0.62 };
-		const double nGnd[3] = { Lin(0x1a) * 0.6, Lin(0x12) * 0.6, Lin(0x0c) * 0.6 }, dGnd[3] = { 0.16, 0.13, 0.1 };
-		for (int k = 0; k < 3; ++k) {
-			f.keyColor[k] = mix(fire[k], sun[k]);
-			f.sky[k] = mix(nSky[k], dSky[k]);
-			f.ground[k] = mix(nGnd[k], dGnd[k]);
-		}
-		if (a_glowAt && a_glow > 0.01) {
-			const Vec3 l = ToLab(*a_glowAt);
-			f.lamp[0] = static_cast<float>(l.x), f.lamp[1] = static_cast<float>(l.y), f.lamp[2] = static_cast<float>(l.z), f.lamp[3] = static_cast<float>(1.6 / kS);
-			const double g = a_glow * 0.35;
-			f.lampColor[0] = static_cast<float>(1.0 * g), f.lampColor[1] = static_cast<float>(0.36 * g), f.lampColor[2] = static_cast<float>(0.1 * g);
-		}
-		f.exposure = 1.1f;
+		const C3 bg = hor;
+		f.backdrop[0] = static_cast<float>(LinToSrgb(bg.r)), f.backdrop[1] = static_cast<float>(LinToSrgb(bg.g)), f.backdrop[2] = static_cast<float>(LinToSrgb(bg.b));
+		Put(f.fogColor, Mix(hor, top, 0.4) * 0.7);
+		f.fog = static_cast<float>((0.06 + (0.018 - 0.06) * day) * (1 - 0.35 * dusk) * kS);  // (per metre, to per unit)
+		// the sun: the key light, its shadows
+		const Vec3 sd = DirLab(sunDir).Normalized();
+		PutV(f.keyDir, sd);
+		Put(f.keyColor, sunC, 2.8 * SStep(-0.02, 0.2, e) * kInvPi);
+		// the hemisphere
+		const double hemiI = 0.5 + (1.15 - 0.5) * day;
+		Put(f.sky, Mix(Mix(hemiNight, hemiDay, day), horDusk, dusk * 0.25), hemiI * kInvPi);
+		Put(f.ground, Mix(gndNight, gndDay, day), hemiI * kInvPi);
+		auto& L = f.lights;
+		L.on = true;
+		L.unitM = static_cast<float>(kS);
+		// the moon
+		const V md = V{ 0.35, 0.62, -1 }.Normalized(), sdm = V{ -0.55, 0.5, -1 }.Normalized();
+		PutV(L.moonDir, DirLab(md).Normalized());
+		Put(L.moonColor, Hex(0x7d93c6), 0.32 * night * kInvPi);
+		// points: the fire, the lantern, the hot steel, a blow's flash, the light the finished piece is shown by
+		auto point = [&](const V& a_at, const C3& a_c, double a_i) {
+			if (L.points >= 6 || a_i <= 0.0) {
+				return;
+			}
+			PutV(L.point[L.points], ToLab(a_at));
+			Put(L.pointColor[L.points], a_c, a_i * kInvPi);
+			++L.points;
+		};
+		point(hf::kFire, Hex(0xff7a2c), (4 + 5 * fire) * flick);
+		point({ 0.5, 1.9, 0.6 }, Hex(0xffc78f), 2.4 + (0.7 - 2.4) * day);
+		V            glowAt;
+		const double glow = a_w.phase() == hf::Phase::Ask ? 0.0 : a_w.workGlow(glowAt);
+		point(glowAt, Hex(0xff8a3a), glow);
+		point(a_w.flashAt(), Hex(0xffc070), a_w.flashLight());
+		g_sky.showLight += ((a_w.phase() == hf::Phase::Result ? 2.2 : 0.0) - g_sky.showLight) * (1 - std::exp(-a_dt * 3));
+		point(a_w.camPos() + V{ 0.35, 0.45, 0.1 }, Hex(0xffd2a0), g_sky.showLight);
+		// the fire's spotlight, its shadows
+		L.spot = true;
+		PutV(L.spotPos, ToLab(hf::kFire + V{ 0.1, 0.5, 0.2 }));
+		PutV(L.spotAt, ToLab(V{ 0.8, 0.5, 0.4 }));
+		Put(L.spotColor, Hex(0xff8a3c), (18 + 14 * fire) * flick * kInvPi);
+		L.spotAngle = 0.75f, L.spotPenumbra = 0.7f;
+		L.spotNear = static_cast<float>(0.3 / kS), L.spotFar = static_cast<float>(8.0 / kS);
+		// the environment, and the sky's dome
+		Put(L.envTop, top), Put(L.envHor, hor), Put(L.envGround, Mix(gndNight, gndDay, day) * 0.6), Put(L.envSun, sunC * 4.0);
+		L.envIntensity = static_cast<float>(0.75 + 0.25 * day);
+		Put(L.skyTop, top), Put(L.skyHorizon, hor), Put(L.skySun, sunC);
+		f.exposure = 1.05f;
 		Scene::SetPlace(f);
-		for (auto& it : g_items) {
-			if (it.unlit) {
-				// the day's sky by day (dimmer and warmer toward dawn and dusk), the night's by night
-				const bool d = day >= 0.35;
-				it.diffuse = d ? g_skyDay : g_skyNight;
-				const double k = d ? Smooth(0.35, 1.0, day) : 1.0;
-				it.tint[0] = static_cast<float>(d ? 0.55 + 0.45 * k : 1.0);
-				it.tint[1] = static_cast<float>(d ? 0.42 + 0.58 * k : 1.0);
-				it.tint[2] = static_cast<float>(d ? 0.36 + 0.64 * k : 1.0);
+		Scene::SetFire(ToLab(hf::kFire), static_cast<float>(0.4 + 0.6 * fire));
+
+		// the sky round the eye
+		const V      eye = a_w.camPos();
+		const Vec3   eyeL = ToLab(eye);
+		const double ru = kSkyR / kS;
+		auto at = [&](Scene::Id a_id, double a_scale) {
+			if (a_id >= 0) {
+				Scene::Place(a_id, eyeL, Quat{}, static_cast<float>(a_scale));
+			}
+		};
+		at(g_sky.dome, ru / 500.0);
+		for (const auto id : { g_sky.stars, g_sky.galaxy }) {
+			at(id, 0.97 * ru / 16.0);
+			if (id >= 0) {
+				auto& lk = Scene::LookOf(id);
+				if (!lk.skin) {
+					lk.skin = Scene::Texture(id == g_sky.stars ? "textures\\sky\\skystars.dds" : "textures\\sky\\skyrimgalaxy.dds");
+				}
+				lk.skyColour[0] = lk.skyColour[1] = lk.skyColour[2] = 1.0f;
+				lk.skyColour[3] = static_cast<float>(night * (id == g_sky.galaxy ? 0.7 : 1.0));
 			}
 		}
-		Scene::SetFire(ToLab(hf::kFire), static_cast<float>(0.4 + 0.6 * a_fire));
-		const float fk = static_cast<float>((1.0 - 0.5 * day) * (0.8 + 0.7 * a_fire) * flick);
-		Scene::SetFireColor(1.2f * fk, 0.32f * fk, 0.07f * fk, static_cast<float>(6.0 / kS));
+		const C3     cloudTint = Mix(Mix(cloudNight, cloudDay, day), cloudDusk, dusk * 0.7);
+		const double cloudA = 0.55 + (0.85 - 0.55) * day;
+		for (int k = 0; k < 3; ++k) {
+			const auto id = g_sky.clouds[k];
+			at(id, ru * (0.9 - k * 0.02) / 500.0);
+			if (id >= 0) {
+				auto& lk = Scene::LookOf(id);
+				if (!lk.skin) {
+					lk.skin = Scene::Texture(kCloudTex[k]);
+				}
+				g_sky.cloudOff[k] += a_dt * kCloudSpeed[k];
+				lk.uv[2] = static_cast<float>(g_sky.cloudOff[k]);
+				Put(lk.skyColour, cloudTint);
+				lk.skyColour[3] = static_cast<float>(cloudA);
+			}
+		}
+		// the sun, its glare and the moons: facing the eye, at 0.86 of the sky's reach
+		g_frameItems = g_items;
+		const V fwd = (a_w.camLook() - eye).Normalized(), right = fwd.Cross(V{ 0, 1, 0 }).Normalized(), up = right.Cross(fwd);
+		const double k = kSkyR / 60.0, far = kSkyR * 0.86;
+		auto sprite = [&](std::uint64_t a_key, const char* a_tex, const V& a_dir, double a_size, const C3& a_c, double a_a, bool a_add) {
+			if (a_a > 0.003) {
+				g_frameItems.push_back(SkySprite(a_key, a_tex, eye + a_dir * far, right, up, a_size * k, a_c, a_a, a_add));
+			}
+		};
+		sprite(10, "textures\\sky\\sun.dds", sunDir, 6, sunC * 1.2, SStep(-0.08, 0.02, e), true);
+		sprite(11, "textures\\sky\\sunglare.dds", sunDir, 20, sunC, 0.55 * SStep(-0.05, 0.1, e), true);
+		const double moonA = SStep(0.1, 0.7, night) * 0.95;
+		sprite(12, "textures\\sky\\masser_full.dds", md, 11, Rgb(1, 1, 1), moonA, false);
+		sprite(13, "textures\\sky\\secunda_full.dds", sdm, 3.4, Rgb(1, 1, 1), moonA, false);
 	}
 
 }

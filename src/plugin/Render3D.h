@@ -59,8 +59,11 @@ namespace Render3D
 		float hollowDepth = 0.0f;      // down inside it, and toward its wall (0: none)
 		bool  unlit = false;           // its texture's colour as it is (times tint), no light, no fog: a sky
 		float normalScale = 0.0f;      // the normal map's strength (0: as it is)
-		// the game's effect meshes (Scene's gameFx): 1 added, 2 blended, 3 opaque (0: a lit surface)
+		// the game's effect meshes (Scene's gameFx): 1 added, 2 blended, 3 opaque, 4 the sky's dome (0: a lit surface);
+		// drawn by order (the sky first), then opaque, blended, added
 		int                       gameFx = 0;
+		int                       order = 0;
+		bool                      noVertexColour = false;  // (the sky's pieces: their vertex colours are the game's weather's)
 		float                     fxA[4]{};  // base colour (linear), w its alpha (and the palette's row)
 		float                     fxB[4]{};  // colour scale, palette colour, palette alpha, vertex alpha
 		ID3D11ShaderResourceView* palette = nullptr;
@@ -166,6 +169,28 @@ namespace Render3D
 		// and a little film grain
 		float                      bloom = 0.0f;
 		bool                       previewTone = false;
+		// The preview's lights (three's, by the hour), in place of the key light, the fire's and the lamp: a hemisphere,
+		// the sky round it (its environment, lighting from every side), the sun (the key light: its direction, colour and
+		// shadows), the moon, the fire's spotlight with shadows of its own, and points falling off with the square of
+		// the distance (the fire, the lantern, the hot steel, a blow's flash, the light it's shown by). Colours linear,
+		// their intensity over pi included (three's lights on a Lambert surface)
+		struct Lights
+		{
+			bool  on = false;
+			float unitM = 0.01428f;  // metres a unit
+			float moonDir[3]{ 0, 0, 1 }, moonColor[3]{};
+			int   points = 0;
+			float point[6][3]{}, pointColor[6][3]{};
+			bool  spot = false;
+			float spotPos[3]{}, spotAt[3]{}, spotColor[3]{};
+			float spotAngle = 0.75f, spotPenumbra = 0.7f, spotNear = 21.0f, spotFar = 560.0f;  // (radians; units)
+			// the environment (the preview's: the sky by the hour, the ground, the forge's glow, the sun), how strong
+			float envTop[3]{}, envHor[3]{}, envGround[3]{}, envSun[3]{};
+			float envIntensity = 1.0f;
+			// the sky's dome (drawn as the preview's): overhead, the horizon, the sun's glow on it
+			float skyTop[3]{}, skyHorizon[3]{}, skySun[3]{};
+		};
+		Lights lights;
 	};
 
 	void Prewarm();  // at load: compiles the shaders in the background, so the lab opens without a pause

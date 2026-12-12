@@ -893,15 +893,10 @@ namespace Smith
 		}
 		StepParticles(dt);
 		DrawSprites();
-		V            glowAt;
-		const double glow = g_phase == Phase::Loading ? 0.0 : w.workGlow(glowAt);
-		const double flash = w.flashLight();
-		// one lamp: the hot steel's glow, and a blow's flash where it landed (between them by how bright each is)
-		const V      lampAt = hf::Lerp(glowAt, w.flashAt(), flash / (flash + glow + 1e-3));
-		smithy::Place(w.fire(), &lampAt, glow + flash);
+		smithy::Place(w, dt);  // (the sky, its light, the preview's lights by the hour)
 		std::vector<Render3D::Item> items = smithy::Items();
 		Scene::SetMeshes(std::move(items));
-		Scene::SetTone(1.1f, static_cast<float>(0.38 * Config::Get().glow), true);
+		Scene::SetTone(1.05f, static_cast<float>(0.38 * Config::Get().glow), true);
 		Scene::SetEye(ToLab(w.camPos()), ToLab(w.camLook()), static_cast<float>(hf::kFov * Config::Get().zoom), true);
 		Loops();
 	}
