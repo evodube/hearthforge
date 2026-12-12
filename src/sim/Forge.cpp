@@ -308,6 +308,10 @@ namespace hf
 		m_phase = Phase::Ask;
 		m_pass = 0, m_flipped = false, m_active = -1, m_haveAnchorY = false, m_between = false, m_returnAt = 0, m_finishAt = 0;
 		m_heats = 0, m_fire = 0, m_blows = 0, m_blowScore = 0, m_cold = 0, m_offHits = 0, m_forQuench = false, m_leaving = false, m_slide = kSlideRest;
+		m_ing.on = false;
+		ShowNow();
+		Morph();
+		MakeIngot();
 		Morph();
 		PlaceWork(0, true);
 		CamFor(Phase::Ask, m_camPos, m_camLook);
@@ -752,6 +756,10 @@ namespace hf
 		m_phase = Phase::Ask;
 		m_pass = 0, m_flipped = false, m_active = -1, m_haveAnchorY = false, m_haveAnvilAt = false, m_hk = 0, m_between = false, m_returnAt = 0, m_finishAt = 0;
 		m_heats = 0, m_fire = 0, m_blows = 0, m_blowScore = 0, m_cold = 0, m_offHits = 0, m_forQuench = false, m_leaving = false, m_slide = kSlideRest;
+		m_ing.on = false;
+		ShowNow();
+		Morph();
+		MakeIngot();
 		Morph();
 		PlaceWork(0, true);
 		CamFor(Phase::Ask, m_camPos, m_camLook);
@@ -780,14 +788,14 @@ namespace hf
 		const int    i0 = std::clamp(i, 0, n - 1), i1 = std::clamp(i + 1, 0, n - 1);
 		return a[st.off + i0] + (a[st.off + i1] - a[st.off + i0]) * t;
 	}
-	double Forge::HDraw(const Strip& st, double u) const { return Clamp(SegSmp(m_draw, st, u), 0, 1.08); }
+	double Forge::HDraw(const Strip& st, double u) const { return Clamp(SegSmp(m_sDraw, st, u), 0, 1.08); }
 	double Forge::HKW(const Strip& st, double u) const
 	{
-		return st.edged ? Clamp(0.5 * SegSmp(m_draw, st, u) + 0.25 * (SegSmp(m_bevR, st, u) + SegSmp(m_bevL, st, u)), 0, 1.08) : HDraw(st, u);
+		return st.edged ? Clamp(0.5 * SegSmp(m_sDraw, st, u) + 0.25 * (SegSmp(m_sBevR, st, u) + SegSmp(m_sBevL, st, u)), 0, 1.08) : HDraw(st, u);
 	}
 	double Forge::HKT(const Strip& st, double u, int f) const
 	{
-		return st.edged ? Clamp(0.5 * SegSmp(m_draw, st, u) + 0.5 * SegSmp(f > 0 ? m_bevR : m_bevL, st, u), 0, 1.08) : HDraw(st, u);
+		return st.edged ? Clamp(0.5 * SegSmp(m_sDraw, st, u) + 0.5 * SegSmp(f > 0 ? m_sBevR : m_sBevL, st, u), 0, 1.08) : HDraw(st, u);
 	}
 	void Forge::HeadTables()  // how far out each point of each strip sits: the drawn length of every section inside it, added up
 	{
@@ -852,6 +860,23 @@ namespace hf
 				const double r = HReach(st, u), y = P.YB[v] + (P.Y0[v] - P.YB[v]) * HKW(st, u), t = P.TB[v] + (P.T0[v] - P.TB[v]) * HKT(st, u, P.SF[v]) + m_warp * 0.05 * u * u;
 				a[o] = static_cast<float>(m_hx + st.R.x * r + st.T.x * t), a[o + 1] = static_cast<float>(y), a[o + 2] = static_cast<float>(m_hz + st.R.z * r + st.T.z * t);
 			}
+			const auto& ing = m_bp[pi].ing;
+			if (!ing.empty()) {  // the eye goes as the strips' roots do
+				double root = 0;
+				for (const auto& st : m_strips) {
+					root += HDraw(st, 0);
+				}
+				root /= std::max<std::size_t>(1, m_strips.size());
+				for (std::size_t v = 0; v < P.K.size(); ++v) {
+					if (!P.HD[v]) {
+						continue;
+					}
+					const double g = IngotG(P.K[v] >= 0 ? HDraw(m_strips[P.K[v]], P.U[v]) : root);
+					for (int k = 0; k < 3; ++k) {
+						a[v * 3 + k] = static_cast<float>(ing[v * 3 + k] + (a[v * 3 + k] - ing[v * 3 + k]) * g);
+					}
+				}
+			}
 		}
 		Normals();
 		m_dirty = false;
@@ -862,7 +887,8 @@ namespace hf
 		const auto&   m = m_mk[std::clamp(i, 0, static_cast<int>(m_mk.size()) - 1)];
 		const auto&   st = m_strips[m.k];
 		const HeadSec s = HeadAt(st, MarkU(m));
-		return HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn);
+		const double  u = MarkU(m);
+		return IngotAt(HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn), HDraw(st, u));
 	}
 	int Forge::NearestMarkHead(const V& p) const  // a blow off the mark: the part of the head it landed on
 	{
@@ -903,9 +929,12 @@ namespace hf
 			have = true;
 		}
 		const HeadSec s = HeadAt(st, u);
-		const double  j = k >= 0 ? m_jit : 0;
-		const V       under = HeadLocal(st, s.r, s.wc + j * 0.35 * (j > 0 ? s.hu : s.hd), bt);
-		const double  across = Clamp(kAnvilEdge - (s.r - st.r0), -kAnvilEdge + 0.02, kAnvilEdge);
+		const double  j = k >= 0 ? m_jit : 0, d = HDraw(st, u);
+		const V       under = IngotAt(HeadLocal(st, s.r, s.wc + j * 0.35 * (j > 0 ? s.hu : s.hd), bt), d);
+		// how far out from the edge: from the part's root (while it's an ingot, the ingot's end nearest the smith)
+		const auto   rOf = [&](const V& q) { return (q.x - m_hx) * st.R.x + (q.z - m_hz) * st.R.z; };
+		const double rNear = m_ing.on ? LerpD(rOf({ m_ing.c[0], m_ing.c[1], m_ing.c[2] }) - (std::abs(st.R.x) * m_ing.H[0] + std::abs(st.R.z) * m_ing.H[2]), st.r0, IngotG(d)) : st.r0;
+		const double across = Clamp(kAnvilEdge - (rOf(under) - rNear), -kAnvilEdge + 0.02, kAnvilEdge);
 		m_anvilAt = across, m_haveAnvilAt = true;
 		p.p = kAnvilFace + side * across - p.q.Rotate(under);
 		return p;
@@ -922,6 +951,108 @@ namespace hf
 		return HReach(s0, 1) + back;
 	}
 
+	// ------------------------------------------------------------------ the ingot, and the shape shown
+	namespace
+	{
+		constexpr double kIngDone = 0.45;  // how much drawing out turns the ingot into the billet
+	}
+	void Forge::ShowNow()
+	{
+		m_sDraw = m_draw, m_sBevL = m_bevL, m_sBevR = m_bevR;
+		m_dirty = true;
+	}
+	void Forge::StepShown(double dt)  // eases toward the work's own progress: a blow's change forms in over about a second
+	{
+		const double k = 1 - std::exp(-dt * 2.6);
+		bool         moved = false;
+		for (auto [a, b] : { std::pair{ &m_sDraw, &m_draw }, std::pair{ &m_sBevL, &m_bevL }, std::pair{ &m_sBevR, &m_bevR } }) {
+			if (a->size() != b->size()) {
+				*a = *b, moved = true;
+				continue;
+			}
+			for (std::size_t i = 0; i < a->size(); ++i) {
+				const double d = (*b)[i] - (*a)[i];
+				if (std::abs(d) > 1e-4) {
+					(*a)[i] += std::abs(d) < 2e-3 ? d : d * k;
+					moved = true;
+				}
+			}
+		}
+		if (moved) {
+			m_dirty = true;
+		}
+	}
+	double Forge::IngotG(double d) const { return m_ing.on ? SStep(0, kIngDone, d) : 1.0; }
+	V Forge::ToIngot(const V& p) const  // where a point of the billet sits in the ingot: its box pushed out to the bar's faces, the top narrower and shorter
+	{
+		const auto   box = [](double x) { return (x < 0 ? -1.0 : 1.0) * std::pow(std::min(1.0, std::abs(x)), 0.35); };
+		const double a[3] = { p.x, p.y, p.z };
+		double       n[3], o[3];
+		for (int k = 0; k < 3; ++k) {
+			n[k] = box((a[k] - m_ing.c[k]) / m_ing.h[k]);
+		}
+		const double top = (n[m_ing.up] + 1) / 2;  // 0 its foot, 1 its top
+		o[m_ing.len] = m_ing.c[m_ing.len] + n[m_ing.len] * m_ing.H[m_ing.len] * (1 - 0.14 * top);
+		o[m_ing.wid] = m_ing.c[m_ing.wid] + n[m_ing.wid] * m_ing.H[m_ing.wid] * (1 - 0.24 * top);
+		o[m_ing.up] = m_ing.c[m_ing.up] + n[m_ing.up] * m_ing.H[m_ing.up];
+		return { o[0], o[1], o[2] };
+	}
+	V Forge::IngotAt(const V& p, double d) const  // a point on the work as it's shown now
+	{
+		const double g = IngotG(d);
+		return g >= 1 ? p : Lerp(ToIngot(p), p, g);
+	}
+	V Forge::GripLocal(double dy) const  // where the tongs hold it: the tang (a head: the eye's foot); while it's an ingot, its end
+	{
+		if (m_head) {
+			double root = 0;
+			for (const auto& st : m_strips) {
+				root += HDraw(st, 0);
+			}
+			return IngotAt({ m_hx, m_eyeLo + dy, m_hz }, root / std::max<std::size_t>(1, m_strips.size()));
+		}
+		return IngotAt({ m_cx0, m_y0 + dy, m_zc }, PY(0));
+	}
+	void Forge::MakeIngot()  // from the billet as it is now (nothing drawn yet): its box, made a bar with a sloped top
+	{
+		double lo[3] = { 1e9, 1e9, 1e9 }, hi[3] = { -1e9, -1e9, -1e9 };
+		const auto work = [&](std::size_t pi, std::size_t v) { return m_head ? m_hp[pi].HD[v] != 0 : m_bp[pi].bl[v] != 0; };
+		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+			for (std::size_t v = 0; v < m_now[pi].size() / 3; ++v) {
+				if (work(pi, v)) {
+					for (int k = 0; k < 3; ++k) {
+						lo[k] = std::min(lo[k], static_cast<double>(m_now[pi][v * 3 + k])), hi[k] = std::max(hi[k], static_cast<double>(m_now[pi][v * 3 + k]));
+					}
+				}
+			}
+		}
+		if (lo[0] > hi[0]) {
+			return;
+		}
+		for (int k = 0; k < 3; ++k) {
+			m_ing.c[k] = (lo[k] + hi[k]) / 2, m_ing.h[k] = std::max(1e-4, (hi[k] - lo[k]) / 2);
+		}
+		// its length the billet's longest way; its height the way that's up on the anvil (a blade's z, a head's face); its width the other
+		const int up = m_head ? (std::abs(m_strips[0].T.x) > std::abs(m_strips[0].T.z) ? 0 : 2) : 2;
+		int       r0 = up == 0 ? 1 : 0, r1 = up == 2 ? 1 : 2;
+		const int len = m_ing.h[r0] >= m_ing.h[r1] ? r0 : r1, wid = len == r0 ? r1 : r0;
+		m_ing.up = up, m_ing.len = len, m_ing.wid = wid;
+		m_ing.H[len] = Clamp(m_ing.h[len] * 0.6, 0.05, 0.11);
+		m_ing.H[wid] = Clamp(std::max(m_ing.h[wid], 0.022), 0.022, 0.034);
+		m_ing.H[up] = Clamp(std::max(m_ing.h[up] * 1.2, 0.013), 0.013, 0.02);
+		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+			auto& ing = m_bp[pi].ing;
+			ing = m_now[pi];
+			for (std::size_t v = 0; v < ing.size() / 3; ++v) {
+				if (work(pi, v)) {
+					const V q = ToIngot({ ing[v * 3], ing[v * 3 + 1], ing[v * 3 + 2] });
+					ing[v * 3] = static_cast<float>(q.x), ing[v * 3 + 1] = static_cast<float>(q.y), ing[v * 3 + 2] = static_cast<float>(q.z);
+				}
+			}
+		}
+		m_ing.on = true, m_dirty = true;
+	}
+
 	// ------------------------------------------------------------------ the blade's shape now, along it
 	double Forge::Smp(const std::vector<double>& a, double u) const
 	{
@@ -932,20 +1063,20 @@ namespace hf
 		const int    i0 = std::clamp(i, 0, n - 1), i1 = std::clamp(i + 1, 0, n - 1);
 		return a[i0] + (a[i1] - a[i0]) * t;
 	}
-	double Forge::PY(double u) const { return Clamp(Smp(m_draw, u), 0, 1.08); }
-	double Forge::PXs(double u, int s) const { return Clamp(0.5 * Smp(m_draw, u) + 0.5 * Smp(s > 0 ? m_bevR : m_bevL, u), 0, 1.08); }
-	double Forge::PZ(double u) const { return Clamp(0.5 * Smp(m_draw, u) + 0.25 * (Smp(m_bevR, u) + Smp(m_bevL, u)), 0, 1.08); }
+	double Forge::PY(double u) const { return Clamp(Smp(m_sDraw, u), 0, 1.08); }
+	double Forge::PXs(double u, int s) const { return Clamp(0.5 * Smp(m_sDraw, u) + 0.5 * Smp(s > 0 ? m_sBevR : m_sBevL, u), 0, 1.08); }
+	double Forge::PZ(double u) const { return Clamp(0.5 * Smp(m_sDraw, u) + 0.25 * (Smp(m_sBevR, u) + Smp(m_sBevL, u)), 0, 1.08); }
 	const std::vector<double>& Forge::LenTable() const
 	{
 		// how far along the bar each point sits: the drawn length of every section before it, added up
-		if (m_ysig == m_draw && m_yc.size() == kYN + 1) {
+		if (m_ysig == m_sDraw && m_yc.size() == kYN + 1) {
 			return m_yc;
 		}
 		m_yc.assign(kYN + 1, 0.0);
 		for (int k = 1; k <= kYN; ++k) {
 			m_yc[k] = m_yc[k - 1] + (m_Lf + (1 - m_Lf) * PY((k - 0.5) / kYN)) / kYN;
 		}
-		m_ysig = m_draw;
+		m_ysig = m_sDraw;
 		return m_yc;
 	}
 	double Forge::YAt(double u) const
@@ -1006,6 +1137,12 @@ namespace hf
 				a[o] = static_cast<float>(P.bil[o] + (orig[o] - P.bil[o]) * kx);
 				a[o + 1] = static_cast<float>(YAt(u) + (orig[o + 1] - (m_y0 + u * m_L)));  // (blade vertices sit at y0 + u L in the mesh, so this is yAt(u))
 				a[o + 2] = static_cast<float>(P.bil[o + 2] + (orig[o + 2] - P.bil[o + 2]) * kz + m_warp * 0.07 * u * u);
+				if (!P.ing.empty()) {
+					const double g = IngotG(PY(u));
+					for (int k = 0; k < 3; ++k) {
+						a[o + k] = static_cast<float>(P.ing[o + k] + (a[o + k] - P.ing[o + k]) * g);
+					}
+				}
 			}
 		}
 	
@@ -1209,7 +1346,7 @@ namespace hf
 		// the edge being bevelled always lies towards the smith: turned over, the other edge does
 		const double j = m_jit, hw = std::min(HwAt(u, 1), HwAt(u, -1));
 		const double x = s == 0 ? CxAt(u) + j * 0.4 * hw : CxAt(u) + s * HwAt(u, s) * (0.55 + 0.12 * j);
-		return { x, YAt(u), m_zc + (m_flipped ? -1 : 1) * HtAt(u) };
+		return IngotAt({ x, YAt(u), m_zc + (m_flipped ? -1 : 1) * HtAt(u) }, PY(u));
 	}
 	bool Forge::markShown(V& a_at, V& a_normal, double& a_r) const
 	{
@@ -1231,14 +1368,14 @@ namespace hf
 	Pose Forge::PoseHeat() const  // tip into the coals, flat, the tang towards the smith
 	{
 		// over the rim and steeply down into the fire, as the forge's own irons lie
-		const V Y = V{ -0.15, -0.52, -0.85 }.Normalized();
+		const V Y = V{ -0.15, -0.42, -0.9 }.Normalized();
 		const V Zv = (kUp - Y * Y.y).Normalized(), X = Y.Cross(Zv);
 		Pose    r;
 		r.q = m_head ? QHead(m_strips[0], Zv.Cross(Y), Y, Zv) : Basis(X, Y, Zv);  // a head: top first, held by the eye, its face up
-		V grip{ 0.26, 0.9, -1.38 };
+		V grip{ 0.26, 1.0, -1.38 };  // held up off the coal bed: it lies in the embers, not through them
 		r.s = m_hs;  // shown larger in the fire, to read at the forge's distance
 		grip += Y * m_slide;  // held deeper in the coals, drawn back a little, or slid out over the rim
-		r.p = grip - r.q.Rotate(m_head ? V{ m_hx, m_eyeLo + 0.01, m_hz } : V{ m_cx0, m_y0 + 0.01, m_zc }) * r.s;
+		r.p = grip - r.q.Rotate(GripLocal(0.01)) * r.s;
 		return r;
 	}
 	Pose Forge::PoseAnvil()  // flat on the face, along the anvil, the mark under the hammer
@@ -1256,7 +1393,7 @@ namespace hf
 			CurMark();
 		}
 		const double ay = m_haveAnchorY ? m_anchorY : YAt(0.5), au = UFromY(ay);
-		const V      m{ CxAt(au), ay, m_zc - (m_flipped ? -1 : 1) * HtAt(au) };  // the underside sits on the face
+		const V      m = IngotAt({ CxAt(au), ay, m_zc - (m_flipped ? -1 : 1) * HtAt(au) }, PY(au));  // the underside sits on the face
 		r.p = kAnvilFace - r.q.Rotate(m);
 		return r;
 	}
@@ -1268,9 +1405,11 @@ namespace hf
 			Pose        r;
 			r.q = QHead(st, Rw, Yw, Yw.Cross(Rw));
 			const V      mid = r.q.Rotate({ m_hx, (m_y0 + m_y1) / 2, m_hz });
-			const double hw = HReach(st, 1);
+			const double hw = HReach(st, 1), back = HeadUp() - hw;
+			// the trough is shallow: the bit goes in edge first and stops short of the floor, the back under too if the water's deep enough
+			const double from = kWater.y + 0.26 + hw, to = std::max(kWater.y - back - 0.035, kTroughFloor + hw + 0.01);
 			V            c = kWater;
-			c.y = std::max(kWater.y + 0.26 - m_quenchDepth * (0.26 + hw + 0.035), kTroughFloor + hw);
+			c.y = LerpD(from, to, m_quenchDepth);
 			r.p = c - mid;
 			return r;
 		}
@@ -1319,7 +1458,7 @@ namespace hf
 	}
 	Pose Forge::tongsPose() const  // gripping the tang, the handles running back to the smith
 	{
-		const V g = m_pose.Apply(m_head ? V{ m_hx, m_eyeLo + 0.02, m_hz } : V{ m_cx0, m_y0 + 0.02, m_zc });  // (a head: the eye's foot)
+		const V g = m_pose.Apply(GripLocal(0.02));
 		const V along = m_pose.q.Rotate({ 0, -1, 0 });
 		Pose    r;
 		r.q = FromUnit({ 0, 0, 1 }, -along);
@@ -1888,6 +2027,7 @@ namespace hf
 		}
 		// the reveal: the item itself is the game's own mesh, shown as it is, cleaned, the hilt fitted
 		std::fill(m_draw.begin(), m_draw.end(), 1.0), std::fill(m_bevL.begin(), m_bevL.end(), 1.0), std::fill(m_bevR.begin(), m_bevR.end(), 1.0);
+		ShowNow();
 		m_warp = 0, m_hiltShown = true;
 		std::fill(m_heat.begin(), m_heat.end(), 0.0);
 		m_polish = 1, m_dirty = true;
@@ -1928,6 +2068,7 @@ namespace hf
 		if (m_phase == Phase::Quench) {
 			StepQuench(dt);
 		}
+		StepShown(dt);
 		if (m_dirty) {
 			Morph();
 		}

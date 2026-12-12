@@ -312,6 +312,15 @@ namespace hf
 		{
 			int k = 0, j = 0;  // a mark's strip, and which along it
 		};
+		// the ingot: every piece starts as a bar of its metal, and the first blows draw it out into the billet (or the head's
+		// lump); the shape shown follows the work's own progress slowly (m_sDraw...), so each blow forms in over a moment
+		void    ShowNow();
+		void    StepShown(double dt);
+		void    MakeIngot();
+		V       ToIngot(const V& p) const;
+		V       IngotAt(const V& p, double d) const;
+		double  IngotG(double d) const;
+		V       GripLocal(double dy) const;
 		void    MorphHead();
 		void    HeadTables();
 		double  SegSmp(const std::vector<double>& a, const Strip& st, double u) const;
@@ -356,8 +365,17 @@ namespace hf
 		double                          m_L = 1, m_Wb = 0.01, m_Tb = 0.01, m_Lf = 0.5;
 		std::vector<double>             m_cx, m_hwL, m_hwR, m_ht;
 		std::vector<double>             m_draw, m_bevL, m_bevR;  // bev -1 and +1
+		std::vector<double>             m_sDraw, m_sBevL, m_sBevR;  // as shown: following those slowly
+		struct Ingot
+		{
+			bool   on = false;
+			double c[3]{}, h[3]{ 1, 1, 1 }, H[3]{ 1, 1, 1 };
+			int    len = 1, wid = 0, up = 2;
+		};
+		Ingot                           m_ing;
 		struct BladePart
 		{
+			std::vector<float>         ing;  // where each vertex sits in the ingot it starts as
 			std::vector<float>         U, bil;
 			std::vector<std::int8_t>   side;
 			std::vector<std::uint8_t>  bl;
