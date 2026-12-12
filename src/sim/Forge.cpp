@@ -910,6 +910,19 @@ namespace hf
 		}
 	}
 
+	bool Forge::untouched() const
+	{
+		if (!m_armor || m_phase == Phase::Result) {
+			return false;
+		}
+		for (std::size_t i = 0; i < m_flat.size(); ++i) {
+			if (m_flat[i] > 0.0 && !m_reps[i].empty()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	double Forge::meanHeat() const
 	{
 		double s = 0;

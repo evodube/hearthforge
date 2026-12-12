@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Lang.h"
 #include "Ini.h"
@@ -29,10 +29,10 @@ namespace Lang
 			return a_s.substr(i);
 		}
 
-		// The game's language: Hearthenchant.ini's [General] Language if set, else the game's own sLanguage
+		// The game's language: Hearthforge.ini's [General] Language if set, else the game's own sLanguage
 		std::string GameLanguage()
 		{
-			std::string s = Ini::File("Hearthenchant.ini").Get("General", "Language", "");
+			std::string s = Ini::File("Hearthforge.ini").Get("General", "Language", "");
 			if (const auto c = s.find_first_of(";#"); c != std::string::npos) {
 				s.resize(c);
 			}
@@ -101,8 +101,8 @@ namespace Lang
 	void Load()
 	{
 		const std::string lang = GameLanguage();
-		const std::filesystem::path dir = "Data\\SKSE\\Plugins\\Hearthenchant\\Translations";
-		const std::filesystem::path path = dir / fmt::format("Hearthenchant_{}.txt", lang);
+		const std::filesystem::path dir = "Data\\SKSE\\Plugins\\Hearthforge\\Translations";
+		const std::filesystem::path path = dir / fmt::format("Hearthforge_{}.txt", lang);
 		std::unordered_map<std::string, std::string> lines;
 		std::error_code ec;
 		std::string     file;
@@ -144,7 +144,7 @@ namespace Lang
 			}
 			spdlog::info("Language {}: {} lines from {}{}", lang, lines.size(), file, bad ? fmt::format(" ({} lines without a tab skipped)", bad) : "");
 		} else if (lang != "ENGLISH") {
-			spdlog::info("Language {}: no {} - the lab's words stay English (Hearthenchant_ENGLISH.txt there is the template)", lang, path.string());
+			spdlog::info("Language {}: no {} - the lab's words stay English (Hearthforge_ENGLISH.txt there is the template)", lang, path.string());
 		}
 		std::lock_guard lk(g_mtx);
 		g_lines = std::move(lines);

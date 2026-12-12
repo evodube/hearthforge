@@ -1,10 +1,10 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Render3D.h"
 #include "Overlay.h"
 
 #include "Config.h"
-#include "Enchant.h"
+#include "Smith.h"
 
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui.h>
@@ -338,7 +338,7 @@ namespace Overlay
 			io.IniFilename = nullptr;
 			io.LogFilename = nullptr;
 			io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-			Enchant::SetupUi(g_screenH.load());
+			Smith::SetupUi(g_screenH.load());
 			return ImGui_ImplDX11_Init(g_dev, g_ctx);
 		}
 
@@ -911,14 +911,14 @@ namespace Overlay
 			if (want != s_applied && now - s_seenAt > std::chrono::milliseconds(250)) {
 				s_applied = want;
 				io.Fonts->Clear();
-				Enchant::SetupUi(g_screenH.load());
+				Smith::SetupUi(g_screenH.load());
 				ImGui_ImplDX11_InvalidateDeviceObjects();
 				spdlog::info("Interface size {:.2f}: fonts rebuilt", want);
 			}
 		}
 		ImGui_ImplDX11_NewFrame();
 		ImGui::NewFrame();
-		Enchant::DrawUi();
+		Smith::DrawUi();
 		g_uiHover = io.WantCaptureMouse;
 		ImGui::Render();
 

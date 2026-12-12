@@ -187,6 +187,9 @@ namespace hf
 		// the frame's origin and its two axes (local, each over its length: x 0..1 across, y 0..1 along)
 		void HeatGrid(int& a_nx, int& a_ny, std::array<float, 12>& a_cells, V& a_o, V& a_x, V& a_y) const;
 		double                           scaleLook() const { return m_scaleLook; }  // the scale on it (1 raw, 0 cleaned)
+		// armor not yet struck: still the ingot (drawn as the recipe's own ingot), the size it is (along, across, up)
+		bool                             untouched() const;
+		const std::array<double, 3>&     ingot() const { return m_ingot; }
 		double                           meanHeat() const;
 		double                           fire() const { return m_fire; }
 		double                           pumpVis() const { return m_pumpVis; }

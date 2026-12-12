@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Hearthenchant VERSION 0.1.11 LANGUAGES CXX)
+project(Hearthforge VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,9 +18,9 @@ find_package(imgui CONFIG REQUIRED)
 add_commonlibsse_plugin(${PROJECT_NAME}
     AUTHOR "evodube"
     USE_ADDRESS_LIBRARY
-    SOURCES src/plugin/main.cpp src/plugin/Config.cpp src/plugin/Overlay.cpp src/plugin/Scene.cpp src/plugin/Enchant.cpp src/plugin/GameSound.cpp
-            src/plugin/Audio.cpp src/plugin/Menu.cpp src/plugin/SteamOverlay.cpp src/plugin/Render3D.cpp src/plugin/Ui.cpp src/plugin/Lang.cpp
-            src/sim/Rune.cpp)
+    SOURCES src/plugin/main.cpp src/plugin/Config.cpp src/plugin/Overlay.cpp src/plugin/Scene.cpp src/plugin/Smith.cpp src/plugin/Named.cpp
+            src/plugin/GameSound.cpp src/plugin/Audio.cpp src/plugin/Menu.cpp src/plugin/SteamOverlay.cpp src/plugin/Render3D.cpp src/plugin/Ui.cpp
+            src/plugin/Lang.cpp src/sim/Forge.cpp src/sim/Detect.cpp src/sim/Wheel.cpp)
 
 target_include_directories(${PROJECT_NAME} PRIVATE src/plugin extern/SKSEMenuFramework)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/plugin/PCH.h)
@@ -30,6 +30,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE imgui::imgui d3d11 dxgi d3dcompile
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /permissive- /Zc:preprocessor)
     target_link_options(${PROJECT_NAME} PRIVATE "$<$<CONFIG:Release>:/DEBUG:FULL;/OPT:REF;/OPT:ICF>")
-    # the enchanting's rules are plain C++ with no PCH of their own
-    set_source_files_properties(src/sim/Rune.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    # the forging's rules (and the blade's detection, Hearthedging's) are plain C++ with no PCH of their own
+    set_source_files_properties(src/sim/Forge.cpp src/sim/Detect.cpp src/sim/Wheel.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()

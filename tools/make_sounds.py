@@ -1,4 +1,4 @@
-"""Hearthenchant's own little sounds, synthesized exactly as the concept preview makes them with WebAudio (the soul,
+"""Hearthforge's own little sounds, synthesized exactly as the concept preview makes them with WebAudio (the soul,
 rune and enchanting sounds are the game's own, read from its archives at run time). Writes assets/sounds/*.wav,
 44.1 kHz mono 16-bit, at the preview's own levels (not normalized). Each is made at one pitch and played at others."""
 import math, random, struct, wave, os

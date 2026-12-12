@@ -1,9 +1,9 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #pragma once
 
 // The lab's sounds, played through our own XAudio2 voices (the game's sound system is paused with the game).
-// The WAVs come from tools/make_sounds.py (Data\SKSE\Plugins\Hearthenchant\Sounds).
+// The WAVs come from tools/make_sounds.py (Data\SKSE\Plugins\Hearthforge\Sounds).
 namespace Audio
 {
 	struct Voice

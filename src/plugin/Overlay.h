@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #pragma once
 

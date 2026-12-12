@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube
 //
 // This program is free software: you can redistribute it and/or modify it under the terms of the
@@ -16,7 +16,8 @@
 #include "Menu.h"
 #include "Config.h"
 #include "Lang.h"
-#include "Enchant.h"
+#include "Smith.h"
+#include "Named.h"
 #include "Render3D.h"
 #include "Overlay.h"
 
@@ -31,7 +32,7 @@ namespace
 		if (!path) {
 			return;
 		}
-		*path /= "Hearthenchant.log";
+		*path /= "Hearthforge.log";
 		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
 		auto log = std::make_shared<spdlog::logger>("global log", std::move(sink));
 		log->set_level(spdlog::level::info);
@@ -114,7 +115,7 @@ namespace
 			Lang::Load();  // (before the potions are named)
 			Render3D::Prewarm();  // (the shaders, compiled in the background)
 			SteamOverlay::Init();
-			Enchant::OnDataLoaded();
+			Smith::OnDataLoaded();
 			if (SafeInstallPresentHook()) {
 				spdlog::info("Present hook installed");
 			} else {
@@ -132,7 +133,7 @@ namespace
 					}
 				}
 			}
-			Enchant::OnGameLoaded();
+			Smith::OnGameLoaded();
 			break;
 		default:
 			break;
@@ -144,10 +145,16 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 	SetupLog();
-	spdlog::info("Hearthenchant {} loaded", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string("."sv));
+	spdlog::info("Hearthforge {} loaded", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string("."sv));
 	LogEnvironment();
 	SKSE::AllocTrampoline(64);
 	Config::Load();
+	if (auto* ser = SKSE::GetSerializationInterface()) {  // (the named items: what each was made from)
+		ser->SetUniqueID('HFRG');
+		ser->SetSaveCallback(Named::Save);
+		ser->SetLoadCallback(Named::Load);
+		ser->SetRevertCallback(Named::Revert);
+	}
 	if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
 		spdlog::error("Could not register with the SKSE messaging interface");
 		return false;

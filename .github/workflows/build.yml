@@ -1,6 +1,6 @@
 name: build
 
-# Every push runs the rune tests and compiles the plugin (a check, nothing handed out). The installable package goes to the
+# Every push runs the forging tests and compiles the plugin (a check, nothing handed out). The installable package goes to the
 # dist branch only when the workflow is run by hand (Actions > build > Run workflow) or a commit says [dist].
 on:
   push:
@@ -15,15 +15,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rune tests
+      - name: Forging tests
         run: |
           mkdir -p build
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -o build/rune_test tests/rune_test.cpp src/sim/Rune.cpp
-          ./build/rune_test
-      - name: Glyph data up to date
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Isrc/sim -o build/forge_test tests/forge_test.cpp src/sim/Forge.cpp
+          ./build/forge_test
+      - name: Plugin up to date
         run: |
-          python3 tools/make_glyphs.py --check
-          python3 tools/make_enchanter_fx.py --check
+          cp Hearthforge.esp /tmp/was.esp && cp src/plugin/EspIds.h /tmp/was.h
+          python3 tools/make_esp.py
+          cmp Hearthforge.esp /tmp/was.esp && cmp src/plugin/EspIds.h /tmp/was.h
       - name: Translation template up to date
         run: python3 tools/translations.py --check
 
@@ -138,12 +139,11 @@ jobs:
         shell: pwsh
         run: |
           $out = "package"
-          $p = "$out/Data/SKSE/Plugins/Hearthenchant"
-          New-Item -ItemType Directory -Force -Path "$p/Sounds", "$p/Fonts", "$p/UI", "$p/Translations" | Out-Null
-          Copy-Item build/Release/Hearthenchant.dll "$out/Data/SKSE/Plugins/"
-          Copy-Item Hearthenchant.ini "$out/Data/SKSE/Plugins/"
-          Copy-Item assets/sounds/*.wav "$p/Sounds/"
-          Copy-Item assets/sounds/CREDITS.txt "$p/Sounds/"
+          $p = "$out/Data/SKSE/Plugins/Hearthforge"
+          New-Item -ItemType Directory -Force -Path "$p/Fonts", "$p/UI", "$p/Translations" | Out-Null
+          Copy-Item build/Release/Hearthforge.dll "$out/Data/SKSE/Plugins/"
+          Copy-Item Hearthforge.ini "$out/Data/SKSE/Plugins/"
+          Copy-Item Hearthforge.esp "$out/Data/"
           Copy-Item assets/fonts/* "$p/Fonts/"
           Copy-Item assets/ui/*.rgba "$p/UI/"
           Copy-Item assets/translations/* "$p/Translations/"
@@ -155,17 +155,17 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item -Recurse package $env:RUNNER_TEMP/dist-out
-          if (Test-Path build/Release/Hearthenchant.pdb) { Copy-Item build/Release/Hearthenchant.pdb $env:RUNNER_TEMP/dist-out/ }
+          if (Test-Path build/Release/Hearthforge.pdb) { Copy-Item build/Release/Hearthforge.pdb $env:RUNNER_TEMP/dist-out/ }
           "run ${{ github.run_id }} sha ${{ github.sha }}" | Out-File $env:RUNNER_TEMP/dist-out/BUILD.txt
           cd $env:RUNNER_TEMP/dist-out
           git init -q -b dist
           git config user.name "ci"; git config user.email "ci@users.noreply.github.com"
-          git add -A; git commit -q -m "Hearthenchant build ${{ github.run_id }}"
+          git add -A; git commit -q -m "Hearthforge build ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" dist
 
       - name: Upload package
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dist]')
         uses: actions/upload-artifact@v4
         with:
-          name: Hearthenchant
+          name: Hearthforge
           path: package/

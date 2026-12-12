@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Ui.h"
 #include "Lang.h"
@@ -43,7 +43,7 @@ namespace Ui
 		auto& io = ImGui::GetIO();
 		char  windir[MAX_PATH]{};
 		::GetWindowsDirectoryA(windir, MAX_PATH);
-		const std::string ours = "Data\\SKSE\\Plugins\\Hearthenchant\\Fonts\\";
+		const std::string ours = "Data\\SKSE\\Plugins\\Hearthforge\\Fonts\\";
 		const std::string sys = std::string(windir) + "\\Fonts\\";
 		std::error_code   ec;
 		static const ImWchar kText[] = { 0x0020, 0x00FF, 0x2018, 0x201E, 0x2026, 0x2026, 0 };
@@ -230,7 +230,7 @@ namespace Ui
 		}
 		g_artTried = true;
 		for (int k = 0; k < 2; ++k) {
-			std::ifstream f(k == 0 ? "Data\\SKSE\\Plugins\\Hearthenchant\\UI\\parchment_b.rgba" : "Data\\SKSE\\Plugins\\Hearthenchant\\UI\\parchment_a.rgba", std::ios::binary);
+			std::ifstream f(k == 0 ? "Data\\SKSE\\Plugins\\Hearthforge\\UI\\parchment_b.rgba" : "Data\\SKSE\\Plugins\\Hearthforge\\UI\\parchment_a.rgba", std::ios::binary);
 			std::uint32_t wh[2]{};
 			if (f && f.read(reinterpret_cast<char*>(wh), 8) && wh[0] > 0 && wh[0] <= 4096 && wh[1] > 0 && wh[1] <= 4096) {
 				std::vector<char> px(static_cast<std::size_t>(wh[0]) * wh[1] * 4);

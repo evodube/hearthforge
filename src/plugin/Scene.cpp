@@ -1,16 +1,16 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Scene.h"
 
 #include "Config.h"
-#include "Enchant.h"
+#include "Smith.h"
 #include "Overlay.h"
 
 namespace Scene
 {
 	namespace
 	{
-		constexpr std::string_view kMenuName = "HearthenchantMenu";
+		constexpr std::string_view kMenuName = "HearthforgeMenu";
 
 		struct Prop
 		{
@@ -1080,14 +1080,14 @@ namespace Scene
 			{
 				// menus keep advancing while the game is paused: the lab runs here, before the frame draws
 				__try {
-					Enchant::Tick(a_interval);
+					Smith::Tick(a_interval);
 					Scene::Update(a_interval);
 				} __except (Overlay::SehFilter(GetExceptionInformation(), "Tick")) {
 					g_failed = true;
 				}
 				if (g_failed) {
 					g_failed = false;
-					Enchant::Abort();
+					Smith::Abort();
 				}
 				RE::IMenu::AdvanceMovie(a_interval, a_currentTime);
 			}
@@ -2209,10 +2209,9 @@ namespace Scene
 			}
 			now.verts = std::move(out);
 			auto idx = std::make_shared<std::vector<std::uint16_t>>();
-			const auto& src = d.idx ? *d.idx : std::vector<std::uint32_t>{};
 			if (d.idx) {
-				idx->reserve(src.size());
-				for (auto i : src) {
+				idx->reserve(d.idx->size());
+				for (auto i : *d.idx) {
 					idx->push_back(static_cast<std::uint16_t>(i < n ? i : 0));
 				}
 			} else {

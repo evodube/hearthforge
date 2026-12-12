@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Render3D.h"
 #include <unordered_map>
@@ -1281,7 +1281,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 		{
 			ID3DBlob* code = nullptr;
 			ID3DBlob* err = nullptr;
-			const HRESULT hr = D3DCompile(kShader, std::strlen(kShader), "Hearthenchant", nullptr, nullptr, a_entry, a_target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
+			const HRESULT hr = D3DCompile(kShader, std::strlen(kShader), "Hearthforge", nullptr, nullptr, a_entry, a_target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
 			if (FAILED(hr)) {
 				spdlog::error("Lab renderer: shader {} failed: {}", a_entry, err ? static_cast<const char*>(err->GetBufferPointer()) : "?");
 				Release(err);

@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Audio.h"
 #include "Config.h"
@@ -143,7 +143,7 @@ namespace Audio
 				return g_ok;
 			}
 			g_tried = true;
-			const std::filesystem::path dir = "Data\\SKSE\\Plugins\\Hearthenchant\\Sounds";
+			const std::filesystem::path dir = "Data\\SKSE\\Plugins\\Hearthforge\\Sounds";
 			std::error_code             ec;
 			for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
 				if (e.path().extension() == ".wav") {
@@ -153,10 +153,8 @@ namespace Audio
 					}
 				}
 			}
-			if (g_bank.empty()) {
-				spdlog::warn("Sounds: none found in {} - the lab will be silent", dir.string());
-				return false;
-			}
+			// (none of our own is fine: the forge's sounds are the game's, read from its archives as they're asked for)
+			spdlog::info("Sounds: {} of our own in {}", g_bank.size(), dir.string());
 			::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 			// XAudio2 2.9 ships with Windows 10 and 11 (2.8 with Windows 8); loaded by hand so either works
 			using create_t = HRESULT(__stdcall*)(IXAudio2**, UINT32, UINT32);
@@ -190,34 +188,31 @@ namespace Audio
 			return true;
 		}
 
-		float LevelGroup(const std::string& a_name, const Config::Values& cfg);
+		// each sound by its kind's slider, then the master (as the preview's sound menu): the game's own by their files
+		int KindOf(const std::string& a_name)
+		{
+			auto has = [&](const char* a_w) { return a_name.find(a_w) != std::string::npos; };
+			if (has("hammer")) {
+				return 0;
+			}
+			if (has("loop_fire") || has("loop_embers")) {
+				return 1;
+			}
+			if (has("blacksmithforge") || has("bellows")) {
+				return 2;
+			}
+			if (has("forge_take")) {
+				return 3;
+			}
+			if (has("quench") || has("water") || has("steam")) {
+				return 4;
+			}
+			return 5;  // (menus)
+		}
 		float Level(const std::string& a_name)
 		{
 			const auto& cfg = Config::Get();
-			// its own level, if it's been set: by its name without the take number (chop_3 -> chop, loop_fire2 -> loop_fire)
-			float own = a_name.rfind("ui_", 0) == 0 ? 1.0f : Config::Values::kSoundDefault;  // (the menu clicks: their own slider)
-			if (!cfg.soundLevels.empty()) {
-				std::string key = a_name;
-				while (!key.empty() && (std::isdigit(static_cast<unsigned char>(key.back())) || key.back() == '_')) {
-					key.pop_back();
-				}
-				if (const auto it = cfg.soundLevels.find(key); it != cfg.soundLevels.end()) {
-					own = it->second;
-				}
-			}
-			return own * LevelGroup(a_name, cfg) * std::clamp(cfg.master, 0.0f, 1.0f);
-		}
-		float LevelGroup(const std::string& a_name, const Config::Values& cfg)
-		{
-			if (a_name.rfind("ui_", 0) == 0 || a_name.rfind("bell", 0) == 0 || a_name.rfind("chime", 0) == 0 || a_name.rfind("hiss", 0) == 0 || a_name.rfind("spill", 0) == 0 ||
-				a_name.rfind("gem", 0) == 0 || a_name.rfind("crack", 0) == 0 || a_name.rfind("fire", 0) == 0 || a_name.rfind("frost", 0) == 0 ||
-				a_name.rfind("shock", 0) == 0 || a_name.rfind("arcane", 0) == 0) {
-				return cfg.effectsVolume;
-			}
-			if (a_name.rfind("loop_", 0) == 0) {
-				return cfg.ambience;
-			}
-			return cfg.volume;
+			return std::clamp(cfg.kinds[KindOf(a_name)], 0.0f, 1.0f) * std::clamp(cfg.master, 0.0f, 1.0f);
 		}
 	}
 

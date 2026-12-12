@@ -1,12 +1,10 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 //
 // The settings page in SKSE Menu Framework (if it's installed): every INI setting, changed live, saved to the INI.
 #include "Menu.h"
 #include "Config.h"
 #include "Lang.h"
-#include "Audio.h"
-#include "GameSound.h"
 
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 #include "SKSEMenuFramework.h"
@@ -47,81 +45,39 @@ namespace Menu
 		void __stdcall Settings()
 		{
 			auto& v = Config::Edit();
-			UI::SeparatorText("Hearthenchant");
-			Changed(UI::Checkbox(L("Enchant by hand at the arcane enchanter").c_str(), &v.enabled));
-			Hint("Off: the enchanter is the game's own.");
+			UI::SeparatorText("Hearthforge");
+			Changed(UI::Checkbox(L("Forge by hand at the forge").c_str(), &v.enabled));
+			Hint("Off: the forge is the game's own.");
 			Changed(UI::Checkbox(L("Ask each time").c_str(), &v.ask));
-			Hint("After each enchantment: Quick (the game's own) or Enchant by Hand. Off: always by hand.");
-			Changed(UI::Checkbox(L("Wake the soul with the three gems").c_str(), &v.gemPuzzle));
-			Hint("Off: straight to the rune.");
-			if (v.gemPuzzle) {
-				Changed(UI::Checkbox(L("Easy gems").c_str(), &v.easyGems));
-				Hint("Each gem turns on its own, and one turn sets it right.");
-			}
+			Hint("After each item: Quick (the game's own) or Forge by Hand. Off: always by hand.");
+			Changed(UI::Checkbox(L("Swords, daggers and greatswords").c_str(), &v.weapons));
+			Changed(UI::Checkbox(L("Armor and shields").c_str(), &v.armor));
+			Hint("What's forged by hand. Everything else (bows, axes, maces, jewelry, leather) is the game's own.");
 			UI::SeparatorText(L("What it earns").c_str());
-			Changed(UI::SliderFloat(L("Flawed").c_str(), &v.flawed, -50.0f, 0.0f, "%.0f%%"));
+			Changed(UI::SliderFloat(L("Crude").c_str(), &v.crude, -50.0f, 0.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Fine").c_str(), &v.fine, 0.0f, 50.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Superb").c_str(), &v.superb, 0.0f, 75.0f, "%.0f%%"));
-			Changed(UI::SliderFloat(L("Flawless").c_str(), &v.flawless, 0.0f, 100.0f, "%.0f%%"));
-			Hint("The enchantment's strength at each quality, on top of what the game made. Plain is the game's own.");
-			Changed(UI::Checkbox(L("A weapon's charge grows with the soul left").c_str(), &v.chargeFromSoul));
+			Changed(UI::SliderFloat(L("Masterwork").c_str(), &v.masterwork, 0.0f, 100.0f, "%.0f%%"));
+			Hint("The item's damage or armor rating at each quality, on top of the game's own. Plain is the game's own item.");
 			UI::SeparatorText(L("Controls and sound").c_str());
-			Changed(UI::SliderFloat(L("Line width").c_str(), &v.lineWidth, 0.5f, 2.0f, "%.2f"));
-			Hint("How far off the line still counts. Above 1 is easier.");
 			Changed(UI::SliderFloat(L("Mouse speed").c_str(), &v.mouseSpeed, 0.2f, 3.0f, "%.2f"));
 			Changed(UI::SliderFloat(L("Stick speed").c_str(), &v.stickSpeed, 0.2f, 3.0f, "%.2f"));
-			Hint("How fast the controller's left stick moves the soul's wisp.");
+			Hint("How fast the controller's left stick moves the pointer.");
 			Changed(UI::SliderFloat(L("Interface size").c_str(), &v.uiScale, 0.6f, 1.6f, "%.2f"));
-			Changed(UI::SliderFloat(L("Zoom").c_str(), &v.zoom, 0.6f, 1.6f, "%.2f"));
 			Changed(UI::SliderFloat(L("Glow").c_str(), &v.glow, 0.0f, 2.0f, "%.2f"));
-			Hint("How much the rune's light blooms.");
-			Changed(UI::SliderFloat(L("Dust in the candlelight").c_str(), &v.dust, 0.0f, 2.0f, "%.2f"));
+			Hint("How much the hot steel and the fire bloom.");
+			Choice("The smithy's light", v.light, { "The game's hour", "Always day", "Always night" });
 			Changed(UI::Checkbox(L("Sound").c_str(), &v.sound));
-			{
-				float pct = v.master * 100.0f;
-				if (UI::SliderFloat(L("Sound volume").c_str(), &pct, 0.0f, 100.0f, "%.0f%%")) {
-					v.master = pct / 100.0f;
+			auto pctSlider = [](const char* a_label, float& a_v) {
+				float pct = a_v * 100.0f;
+				if (UI::SliderFloat(L(a_label).c_str(), &pct, 0.0f, 100.0f, "%.0f%%")) {
+					a_v = pct / 100.0f;
 					g_dirty = true;
 				}
-			}
-			Changed(UI::SliderFloat(L("Enchanting and magic").c_str(), &v.volume, 0.0f, 2.0f, "%.2f"));
-			Changed(UI::SliderFloat(L("The soul's hum").c_str(), &v.ambience, 0.0f, 2.0f, "%.2f"));
-			Changed(UI::SliderFloat(L("Bells and clicks").c_str(), &v.effectsVolume, 0.0f, 2.0f, "%.2f"));
-			if (UI::CollapsingHeader(L("Each sound on its own").c_str())) {
-				Hint("Every sound the enchanting makes. 100% is as it comes, 0% off, 200% twice as loud; on top of the sliders above. Play tries it.");
-				if (UI::Button(L("All back to as they come").c_str())) {
-					v.soundLevels.clear();
-					g_dirty = true;
-				}
-				for (int g = 0; g < static_cast<int>(std::size(Config::kSoundGroups)); ++g) {
-					UI::SeparatorText(L(Config::kSoundGroups[g]).c_str());
-					for (std::size_t k = 0; k < std::size(Config::kSoundNames); ++k) {
-						if (Config::kSoundGroup[k] != g) {
-							continue;
-						}
-						const std::string name = Config::kSoundNames[k];
-						UI::PushID(static_cast<int>(k));
-						if (UI::Button(L("Play").c_str())) {
-							// tried on the main thread (the game's own are read from its archives there)
-							const std::string test = Config::kSoundTest[k];
-							SKSE::GetTaskInterface()->AddTask([test] {
-								Audio::Ready();
-								if (test.rfind("sound\\", 0) == 0) {
-									GameSound::Play(test.c_str(), 0.8f);
-								} else {
-									Audio::Play({ test, 0.8f, 1.0f });
-								}
-							});
-						}
-						UI::SameLine();
-						float pct = (v.soundLevels.count(name) ? v.soundLevels[name] : Config::Values::kSoundDefault) * 100.0f;
-						if (UI::SliderFloat(L(Config::kSoundLabels[k]).c_str(), &pct, 0.0f, 200.0f, "%.0f%%")) {
-							v.soundLevels[name] = pct / 100.0f;
-							g_dirty = true;
-						}
-						UI::PopID();
-					}
-				}
+			};
+			pctSlider("Master", v.master);
+			for (int k = 0; k < Config::kKinds; ++k) {
+				pctSlider(Config::kSoundKindNames[k], v.kinds[k]);
 			}
 			Changed(UI::Checkbox(L("Show what to do next").c_str(), &v.hints));
 			Changed(UI::Checkbox(L("Controller rumble").c_str(), &v.rumble));
@@ -140,18 +96,18 @@ namespace Menu
 			UI::SeparatorText(L("Language").c_str());
 			{
 				const auto file = Lang::File();
-				UI::TextDisabled("%s", (file.empty() ? TrF("{}: no translation file, the enchanter speaks English", Lang::Language())
+				UI::TextDisabled("%s", (file.empty() ? TrF("{}: no translation file, the forge speaks English", Lang::Language())
 				                                     : TrF("{}: {} lines from {}", Lang::Language(), Lang::Count(), file)).c_str());
 				if (UI::Button(L("Reload the translation").c_str())) {
 					Lang::Load();
 				}
-				Hint("Translations go in Data\\SKSE\\Plugins\\Hearthenchant\\Translations (Hearthenchant_ENGLISH.txt there is the template). Hearthenchant.log lists the lines not translated yet.");
+				Hint("Translations go in Data\\SKSE\\Plugins\\Hearthforge\\Translations (Hearthforge_ENGLISH.txt there is the template). Hearthforge.log lists the lines not translated yet.");
 			}
 			UI::Separator();
 			Changed(UI::Checkbox(L("Debug: log the keys and buttons").c_str(), &v.logInput));
 			UI::Spacing();
 			UI::Separator();
-			if (UI::Button(L("Save to Hearthenchant.ini").c_str())) {
+			if (UI::Button(L("Save to Hearthforge.ini").c_str())) {
 				Config::Save();
 				g_dirty = false;
 			}
@@ -170,10 +126,10 @@ namespace Menu
 	void Register()
 	{
 		if (!SKSEMenuFramework::IsInstalled()) {
-			spdlog::info("SKSE Menu Framework not installed: settings are in Hearthenchant.ini");
+			spdlog::info("SKSE Menu Framework not installed: settings are in Hearthforge.ini");
 			return;
 		}
-		SKSEMenuFramework::SetSection("Hearthenchant");
+		SKSEMenuFramework::SetSection("Hearthforge");
 		SKSEMenuFramework::AddSectionItem("Settings", Settings);
 		spdlog::info("Settings page added to SKSE Menu Framework");
 	}

@@ -1,4 +1,4 @@
-// Hearthenchant - enchant by hand at Skyrim's arcane enchanter.
+// Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #pragma once
 
@@ -6,9 +6,9 @@
 #include <vector>
 
 // The lab's words in the player's language. Every line the player reads is written in English in the code and
-// looked up by that English in Data\SKSE\Plugins\Hearthenchant\Translations\Hearthenchant_<LANGUAGE>.txt (the game's
+// looked up by that English in Data\SKSE\Plugins\Hearthforge\Translations\Hearthforge_<LANGUAGE>.txt (the game's
 // own language: ENGLISH, KOREAN, FRENCH...), one "English<TAB>translation" per line. A line that isn't there stays
-// English. Hearthenchant_ENGLISH.txt lists every line and is the template to translate.
+// English. Hearthforge_ENGLISH.txt lists every line and is the template to translate.
 namespace Lang
 {
 	void        Load();      // at data loaded, and again from the settings page
