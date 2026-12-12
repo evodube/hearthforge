@@ -321,6 +321,7 @@ namespace hf
 		V       IngotAt(const V& p, double d) const;
 		double  IngotG(double d) const;
 		V       GripLocal(double dy) const;
+		V       OffTongs(V p) const;
 		void    MorphHead();
 		void    HeadTables();
 		double  SegSmp(const std::vector<double>& a, const Strip& st, double u) const;

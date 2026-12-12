@@ -23,6 +23,7 @@ namespace hf
 		constexpr double kHeatScale = 1.6;
 		constexpr double kSlideDeep = 0.09, kSlideRest = -0.07;
 		constexpr double kPumpF = 0.45;  // strokes a second while held
+		constexpr double kTongJaw = 0.166;  // the tongs' jaws reach this far from their middle
 		constexpr double kDrawBlows = 2;  // the first pass (the ingot drawn out) takes twice the blows a mark, and its heat lasts as long
 
 		struct PassDef
@@ -889,7 +890,7 @@ namespace hf
 		const auto&   st = m_strips[m.k];
 		const HeadSec s = HeadAt(st, MarkU(m));
 		const double  u = MarkU(m);
-		return IngotAt(HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn), HDraw(st, u));
+		return OffTongs(IngotAt(HeadLocal(st, s.r, s.wc + jit * 0.35 * (jit > 0 ? s.hu : s.hd), top > 0 ? s.tc + s.tp : s.tc - s.tn), HDraw(st, u)));
 	}
 	int Forge::NearestMarkHead(const V& p) const  // a blow off the mark: the part of the head it landed on
 	{
@@ -1002,6 +1003,15 @@ namespace hf
 	{
 		const double g = IngotG(d);
 		return g >= 1 ? p : Lerp(ToIngot(p), p, g);
+	}
+	V Forge::OffTongs(V p) const  // a mark never under the tongs' jaws: on what's within their reach of the haft's line, pushed out past their tips
+	{
+		const V      g = GripLocal(0.02);
+		const double tip = g.y + kTongJaw - (m_head ? 0.1 : 0.15) + 0.03;
+		if (p.y < tip && std::hypot(p.x - g.x, p.z - g.z) < 0.055) {
+			p.y = tip;
+		}
+		return p;
 	}
 	V Forge::GripLocal(double dy) const  // where the tongs hold it: the tang (a head: the eye's foot); while it's an ingot, its end
 	{
@@ -1347,7 +1357,7 @@ namespace hf
 		// the edge being bevelled always lies towards the smith: turned over, the other edge does
 		const double j = m_jit, hw = std::min(HwAt(u, 1), HwAt(u, -1));
 		const double x = s == 0 ? CxAt(u) + j * 0.4 * hw : CxAt(u) + s * HwAt(u, s) * (0.55 + 0.12 * j);
-		return IngotAt({ x, YAt(u), m_zc + (m_flipped ? -1 : 1) * HtAt(u) }, PY(u));
+		return OffTongs(IngotAt({ x, YAt(u), m_zc + (m_flipped ? -1 : 1) * HtAt(u) }, PY(u)));
 	}
 	bool Forge::markShown(V& a_at, V& a_normal, double& a_r) const
 	{
@@ -1401,17 +1411,35 @@ namespace hf
 	Pose Forge::PoseQuench() const  // edge down, along the trough
 	{
 		if (m_head) {  // its bit, face or flange down, the haft's way along the trough
-			const auto& st = m_strips[0];
-			const V     Rw{ 0, -1, 0 }, Yw = TroughAxis();
-			Pose        r;
-			r.q = QHead(st, Rw, Yw, Yw.Cross(Rw));
+			// the trough's shallower than a head's tall: it goes in edge first but tipped over toward flat, as steep as still lets
+			// all of it go under (measured on the head as it is), the haft's way along the trough
+			const auto&  st = m_strips[0];
+			const V      Yw = TroughAxis(), across = kUp.Cross(Yw).Normalized();
+			const double room = kWater.y - kTroughFloor - 0.035;
+			Pose         r;
+			double       lo = 0, hi = 0, bestSpan = 1e9;
+			for (double tip = 1.2; tip >= 0.12; tip -= 0.06) {
+				const V Rw = (across * std::cos(tip) + V{ 0, -std::sin(tip), 0 }).Normalized();
+				const Q qq = QHead(st, Rw, Yw, Yw.Cross(Rw));
+				double  l = 1e9, h = -1e9;
+				for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+					for (const auto i : drawnIdx(pi)) {
+						const double y = qq.Rotate(V{ m_now[pi][i * 3], m_now[pi][i * 3 + 1], m_now[pi][i * 3 + 2] }).y;
+						l = std::min(l, y), h = std::max(h, y);
+					}
+				}
+				if (h - l < bestSpan || h - l <= room) {
+					bestSpan = h - l, r.q = qq, lo = l, hi = h;
+				}
+				if (h - l <= room) {
+					break;
+				}
+			}
 			const V      mid = r.q.Rotate({ m_hx, (m_y0 + m_y1) / 2, m_hz });
-			const double hw = HReach(st, 1), back = HeadUp() - hw;
-			// the trough is shallow: the bit goes in edge first and stops short of the floor, the back under too if the water's deep enough
-			const double from = kWater.y + 0.26 + hw, to = std::max(kWater.y - back - 0.035, kTroughFloor + hw + 0.01);
-			V            c = kWater;
+			const double from = kWater.y + 0.26 - lo, to = std::max(kWater.y - 0.02 - hi, kTroughFloor + 0.01 - lo);
+			V            c{ kWater.x - mid.x, 0, kWater.z - mid.z };
 			c.y = LerpD(from, to, m_quenchDepth);
-			r.p = c - mid;
+			r.p = c;  // (lo and hi are from its own origin: the head's middle is set over the water's)
 			return r;
 		}
 		const V Y = TroughAxis(), X{ 0, -1, 0 }, Zv = X.Cross(Y);
@@ -1500,7 +1528,7 @@ namespace hf
 		Pose    r;
 		r.q = FromUnit({ 0, 0, 1 }, -along);
 		r.s = m_pose.s;
-		r.p = g + along * (0.1 * r.s);
+		r.p = g + along * ((m_head ? 0.1 : 0.15) * r.s);  // a blade's held by its tang (the jaws' tips just past the grip), a head well round its eye
 		return r;
 	}
 	Pose Forge::hammerPose() const
@@ -1916,7 +1944,7 @@ namespace hf
 			return;
 		}
 		static constexpr double kBase[4] = { 0.5, 0.36, 0.18, 0.12 };
-		const double base = kBase[q] / (m_pass == 0 ? kDrawBlows : 1), lo = m_metal.lo;
+		const double base = kBase[q] / (m_pass == 0 ? kDrawBlows : 1) * (m_pass > 0 && m_head && m_family == HeadSpec::Family::Mace ? 2 : 1), lo = m_metal.lo;  // (a mace's flanges trued in half the blows)
 		const int    bi = CurMark();
 		auto&        arr = PassArr(m_pass);
 		double       h, hf;
