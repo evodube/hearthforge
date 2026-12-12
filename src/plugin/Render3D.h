@@ -58,6 +58,8 @@ namespace Render3D
 		float hollow[4]{};             // a hollow it's in or is (a pot): its rim's middle (world) and radius - darker
 		float hollowDepth = 0.0f;      // down inside it, and toward its wall (0: none)
 		bool  unlit = false;           // its texture's colour as it is (times tint), no light, no fog: a sky
+		bool  decal = false;           // laid on another surface (the game's decal flag: moss, plaster on a wall): drawn a
+		                               // hair toward the eye, or the two flicker through each other
 		float fx[4]{};                 // lumps (unkneaded dough), flour dusted on, crust (blistered, uneven), wet glisten
 		float spot[4]{};               // where the flour is (middle, radius; 0: all over)
 		// a blade's edge, for its heat colours (mode 3): the blade's plane (origin xyz, w 12 if there's an edge; across;

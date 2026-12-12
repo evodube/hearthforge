@@ -2776,6 +2776,8 @@ namespace Scene
 				it.fleshTex = lk.fleshTex;
 				it.sear = lk.sear;
 				it.unshadowed = lk.unshadowed;
+				// the game's decals (moss, plaster laid on a wall) drawn a hair toward the eye, as the game draws them
+				it.decal = lit && lit->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kDecal, RE::BSShaderProperty::EShaderPropertyFlag::kDynamicDecal);
 				std::memcpy(it.hollow, lk.hollow, sizeof(it.hollow));
 				it.hollowDepth = lk.hollowDepth;
 				std::memcpy(it.fx, lk.fx, sizeof(it.fx));

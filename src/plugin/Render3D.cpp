@@ -58,7 +58,7 @@ cbuffer Object : register(b1)
 	float4 cookAxis;    // xyz, w mode
 	float4 cookRef;
 	float4 hollow;      // a hollow (a pot): its rim's middle, radius
-	float4 hollow2;     // x: its depth (0: none), y: unlit (a sky)
+	float4 hollow2;     // x: its depth (0: none), y: unlit (a sky), z: a decal (drawn a hair toward the eye)
 	float4 fx;          // x lumps (dough not yet kneaded), y flour dusted on, z crust (blistered, unevenly browned), w wet glisten
 	float4 spot;        // where flour's dusted (the board round the dough): middle, radius
 	float4 fx2;         // x a liquid's surface rippling (by how hard it boils), y fat glinting on it
@@ -111,6 +111,13 @@ VSOut VSMain(VSIn i)
 {
 	VSOut o;
 	float3 wp = ToWorld(i.pos.xyz);
+	// a decal (moss, plaster laid on a wall: the game's decal flag) is drawn a hair toward the eye, as the game does,
+	// or it flickers through the surface it lies on
+	if (hollow2.z > 0.5) {
+		float3 te = camPos.xyz - wp;
+		float  d = length(te);
+		wp += te / max(d, 1e-3) * min(0.4 + d * 0.002, d * 0.5);
+	}
 	o.svpos = mul(viewProj, float4(wp, 1));
 	o.wpos = wp;
 	o.uv = i.uv * uvx.xy + uvx.zw;
@@ -2484,6 +2491,7 @@ float4 PSCompositeFx(FSOut i) : SV_Target
 			}
 			ob.hollow2[0] = it.hollowDepth;
 			ob.hollow2[1] = it.unlit ? 1.0f : 0.0f;
+			ob.hollow2[2] = it.decal ? 1.0f : 0.0f;
 			Upload(c, g_cbObject, ob);
 			return true;
 		};
