@@ -339,6 +339,7 @@ namespace hf
 		Q       QHead(const Strip& st, const V& Rw, const V& Yw, const V& Tw) const;
 		Pose    PoseAnvilHead();
 		double  HeadUp() const;  // how far the head stands off its haft, bit and back
+		void    LiftOffAnvil(Pose& a_t) const;  // nothing of it inside the anvil (its face, waist, stump)
 		void   Flash(const std::string& a_text, const std::string& a_colour = "", double a_t = 1.4);
 		void   Toast(const std::string& a_text);
 		void   Sound(const char* a_name, double a_vol, double a_rate = 1.0);
@@ -415,6 +416,9 @@ namespace hf
 		double m_blowScore = 0, m_returnAt = 0, m_finishAt = 0;
 		double m_quenchDepth = 0, m_plungedAt = -1, m_plungeHeat = 0, m_quenchOut = -1, m_outHeat = 1, m_agit = 0, m_quenchTime = 0, m_steam = 0;
 		double m_swing = 0, m_hamLift = 0.2, m_shake = 0, m_flashLight = 0;
+		double m_anvilHold = 0;  // after a blow it stays where it was struck a moment
+		Pose   m_lastAnvil;
+		bool   m_haveLastAnvil = false;
 		V      m_strikeAt, m_hamPos, m_flashAt;
 		double m_lookYaw = 0, m_lookPitch = 0;
 		double m_showYaw = 0, m_showPitch = 0;  // the finished blade turned by hand

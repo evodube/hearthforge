@@ -1448,10 +1448,46 @@ namespace hf
 		p.p = c - mid;
 		return p;
 	}
+	void Forge::LiftOffAnvil(Pose& a_t) const
+	{
+		// slabs of the anvil: its top, how far across from the face's middle, how far along it (the face, its waist, the stump)
+		static constexpr double kSlabs[3][4] = { { 0.8465, 0.186, -0.32, 0.5 }, { 0.8, 0.17, -0.26, 0.39 }, { 0.52, 0.38, -0.37, 0.39 } };
+		const V  ax = AnvilAxis(), side = ax.Cross(kUp).Normalized();
+		double   need = 0;
+		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+			const auto& a = m_now[pi];
+			for (const auto i : drawnIdx(pi)) {
+				const V      w = a_t.p + a_t.q.Rotate(V{ a[i * 3], a[i * 3 + 1], a[i * 3 + 2] } * a_t.s);
+				const double dx = w.x - kAnvilFace.x, dz = w.z - kAnvilFace.z, al = dx * ax.x + dz * ax.z, ac = std::abs(dx * side.x + dz * side.z);
+				for (const auto& sl : kSlabs) {
+					if (w.y < sl[0] && ac < sl[1] && al > sl[2] && al < sl[3]) {
+						need = std::max(need, sl[0] - w.y);
+					}
+				}
+			}
+		}
+		a_t.p.y += need;
+	}
 	void Forge::PlaceWork(double dt, bool snap)
 	{
-		const Pose t = m_phase == Phase::Heat ? PoseHeat() : m_phase == Phase::Forge ? PoseAnvil() : m_phase == Phase::Quench ? PoseQuench() : m_phase == Phase::Result ? PoseShow() : PoseHeat();
-		const double k = snap ? 1 : 1 - std::exp(-dt * (m_phase == Phase::Forge ? 9 : 6));
+		Pose t = m_phase == Phase::Heat ? PoseHeat() : m_phase == Phase::Forge ? PoseAnvil() : m_phase == Phase::Quench ? PoseQuench() : m_phase == Phase::Result ? PoseShow() : PoseHeat();
+		if (m_phase == Phase::Forge) {
+			LiftOffAnvil(t);
+			if (!snap) {
+				// after a blow it stays where it was struck a moment; if it has to turn to the next mark, it's lifted off the anvil,
+				// turned, and set down
+				if (m_t < m_anvilHold && m_haveLastAnvil) {
+					t = m_lastAnvil;
+				} else {
+					m_lastAnvil = t, m_haveLastAnvil = true;
+				}
+				const double c = std::min(1.0, std::abs(m_pose.q.w * t.q.w + m_pose.q.x * t.q.x + m_pose.q.y * t.q.y + m_pose.q.z * t.q.z)), ang = 2 * std::acos(c);
+				if (ang > 0.05) {
+					t.p.y += std::min(0.16, 0.06 + ang * 0.16);
+				}
+			}
+		}
+		const double k = snap ? 1 : 1 - std::exp(-dt * 6);
 		m_pose.p = Lerp(m_pose.p, t.p, k);
 		m_pose.q = Slerp(m_pose.q, t.q, k);
 		m_pose.s = LerpD(m_pose.s, t.s, k);
@@ -1867,7 +1903,7 @@ namespace hf
 			}
 		}
 		const double f = m_ready * m_ready;
-		m_ready = 0, m_swing = 1, m_strikeAt = world;
+		m_ready = 0, m_swing = 1, m_strikeAt = world, m_anvilHold = m_t + 0.35;
 		m_shake = 0.6 + 0.6 * f;
 		char hn[16];
 		std::snprintf(hn, sizeof(hn), "hammer%d", 1 + static_cast<int>(Rnd() * 4) % 4);
