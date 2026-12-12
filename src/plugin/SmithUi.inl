@@ -511,6 +511,10 @@ void DrawAll()
 		break;
 	case Phase::Result:
 		ResultCard(W, H);
+		if (g_cardTop > 0) {  // the finished blade turns in the hand
+			const std::string t = Tr(Overlay::UsingPad() ? "LT + stick to turn it" : "Drag to turn it");
+			TextC(ImGui::GetForegroundDrawList(), F.g15, W * 0.5f, g_cardTop - S(26), kDimC, t, 0.04f, 0.6f);
+		}
 		break;
 	default:
 		break;

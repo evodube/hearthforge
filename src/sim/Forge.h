@@ -166,6 +166,7 @@ namespace hf
 		void Release() { m_held = false; }
 		void MoveOn();  // Space: out of the fire to the anvil or trough, or back to the fire
 		void Look(double a_dx, double a_dy);  // right-drag (pixels), or the right stick
+		void Turn(double a_dx, double a_dy);  // the finished blade, turned in the hand by a drag (pixels): all the way round
 		void Step(double a_dt);  // (not while the game's paused under a box: the work waits)
 		std::vector<Event> TakeEvents();
 
@@ -319,6 +320,8 @@ namespace hf
 		double m_swing = 0, m_hamLift = 0.2, m_shake = 0, m_flashLight = 0;
 		V      m_strikeAt, m_hamPos, m_flashAt;
 		double m_lookYaw = 0, m_lookPitch = 0;
+		double m_showYaw = 0, m_showPitch = 0;  // the finished blade turned by hand
+		bool   m_turned = false;
 		std::string m_msg, m_msgC;
 		double m_msgT = 0;
 		double m_cardTop = -1;

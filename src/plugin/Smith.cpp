@@ -609,7 +609,7 @@ namespace Smith
 		}
 
 		// ---------------------------------------------------------------- input
-		bool g_lookDrag = false, g_rtWas = false;
+		bool g_lookDrag = false, g_rtWas = false, g_turnDrag = false;
 		float g_lx = 0, g_ly = 0;
 		void ProcessActs()
 		{
@@ -673,13 +673,21 @@ namespace Smith
 			w.SetScreen(sw, sh);
 			w.SetPointer(mx, my);
 			const bool working = g_phase == Phase::Working && !g_confirm;
+			const bool showing = g_phase == Phase::Result;
 			if (g_lookDrag && working) {
 				w.Look(mx - g_lx, my - g_ly);
+			}
+			if ((g_lookDrag || g_turnDrag) && showing) {  // the finished blade: turned by either button's drag
+				w.Turn(mx - g_lx, my - g_ly);
 			}
 			g_lx = mx, g_ly = my;
 			for (const auto& pr : Overlay::TakePresses()) {
 				if (pr.button == 1) {
 					g_lookDrag = pr.down && !pr.onUi;
+					continue;
+				}
+				if (pr.button == 0 && showing) {
+					g_turnDrag = pr.down && !pr.onUi;
 					continue;
 				}
 				if (pr.button != 0 || (pr.down && pr.onUi)) {
@@ -699,6 +707,9 @@ namespace Smith
 			}
 			if (!Overlay::ButtonHeld(1)) {
 				g_lookDrag = false;
+			}
+			if (!Overlay::ButtonHeld(0)) {
+				g_turnDrag = false;
 			}
 			// the controller's A: on to the anvil, or back to the fire (as Space)
 			const bool a = Overlay::UsingPad() && Overlay::KeyHeld(0x39);

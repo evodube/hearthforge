@@ -642,7 +642,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		// the sun (its shadows), the moon, the fire's spotlight (shadows of its own), and points falling off with the
 		// square of the distance (in metres)
 		float  um = lpInfo.y;
-		float3 spc = spec.rgb * mask * norm * 3.14159;
+		float3 spc = spec.rgb * mask * norm;  // (the game's own shine, as it is: brighter washed blades white)
 		light = lerp(ground.rgb, sky.rgb, N.z * 0.5 + 0.5) + EnvDiffuse(N) * lpInfo.w + moonC.rgb * saturate(dot(N, moonD.xyz));
 		light += keyColor.rgb * nl * sh;
 		sp = spc * pow(saturate(dot(N, H)), g) * nl * sh * keyColor.rgb;
@@ -675,6 +675,7 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		float  fres = 0.35 + 0.65 * pow(1 - saturate(dot(N, V)), 4);
 		env = Lin(texEnv.SampleLevel(smpWrap, R, 2).rgb) * misc.x * m * fres * (hemi * 2.2 + keyColor.rgb * 0.25);
 	}
+	if (lpInfo.x > 0.5) env *= 0.5;  // (the preview's lights: its mirror softer, or a blade shows a white band)
 	if (cookAxis.w > 4.5) {  // (scale is dull: little shine and no mirror)
 		sp *= 1 - 0.75 * scaleOn;
 		env *= 1 - 0.85 * scaleOn;

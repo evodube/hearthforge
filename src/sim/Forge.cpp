@@ -639,8 +639,9 @@ namespace hf
 		const V      ray = (f + u * (ny * th)).Normalized();
 		const V      c = m_camPos + ray * (d / std::max(0.2, ray.Dot(f)));
 		Pose         p;
-		const Q spin = AxisAngle(r, std::sin(m_t * 0.4) * 0.22);
-		p.q = spin * Basis(u, -r, -f);
+		// turned slowly to the light, until it's turned by hand: then as it's held (round its middle, all the way)
+		const Q spin = m_turned ? Q{} : AxisAngle(r, std::sin(m_t * 0.4) * 0.22);
+		p.q = AxisAngle(u, m_showYaw) * AxisAngle(r, m_showPitch) * spin * Basis(u, -r, -f);
 		const V mid = p.q.Rotate({ m_cx0, (m_yMin + m_y1) / 2, m_zc });
 		p.p = c - mid;
 		return p;
@@ -723,6 +724,12 @@ namespace hf
 			m_shake = std::max(0.0, m_shake - dt * 6);
 		}
 		m_camLookShaken = look;
+	}
+	void Forge::Turn(double a_dx, double a_dy)
+	{
+		m_showYaw = std::remainder(m_showYaw + a_dx * 0.008, 2 * kPi);
+		m_showPitch = std::remainder(m_showPitch + a_dy * 0.008, 2 * kPi);
+		m_turned = true;
 	}
 	void Forge::Look(double a_dx, double a_dy)
 	{
@@ -817,6 +824,7 @@ namespace hf
 		const Phase prev = m_phase;
 		m_phase = ph;
 		m_held = false, m_pumping = false, m_lookYaw = m_lookPitch = 0;
+		m_showYaw = m_showPitch = 0, m_turned = false;
 		if (ph == Phase::Heat) {
 			m_heats++;
 			Sound(m_heats % 2 ? "take1" : "take2", 0.7);
