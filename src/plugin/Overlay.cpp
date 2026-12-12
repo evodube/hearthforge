@@ -721,33 +721,39 @@ namespace Overlay
 	bool GameCursorShown() { return g_gameCur.load(); }
 	void HideGameCursor(bool a_hide)
 	{
-		// (hidden, it isn't read: ours takes the mouse itself. The game can show its cursor again: then hidden again)
-		static std::atomic<bool> s_hidden{ false }, s_queued{ false };
-		const bool change = s_hidden.load() != a_hide || (a_hide && g_gameCur.load());
-		if (!change || s_queued.exchange(true)) {
+		// the game's cursor menu turned off (its count, as the game does it, and its movie), so only ours shows; back on, where
+		// ours is. Done on the game's own thread; asked again every so often until it's so (the game can show it again itself)
+		static std::atomic<int>    s_applied{ -1 };  // -1 unknown, 0 shown, 1 hidden
+		static std::atomic<double> s_askedAt{ -1e9 };
+		const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		const bool   off = s_applied.load() == 1 && !g_gameCur.load();
+		if ((a_hide ? off : s_applied.load() != 1) || now - s_askedAt.load() < 0.3) {
 			return;
 		}
-		s_hidden = a_hide;
+		s_askedAt = now;
 		const float x = g_mx.load(), y = g_my.load(), w = g_screenW.load(), h = g_screenH.load();
-		auto* task = SKSE::GetTaskInterface();
-		auto  apply = [a_hide, x, y, w, h]() {
-			s_queued = false;
+		auto apply = [a_hide, x, y, w, h]() {
 			auto* ui = RE::UI::GetSingleton();
-			auto  m = ui ? ui->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr;
-			if (!m || !m->uiMovie) {
-				return;
-			}
+			auto* mc = RE::MenuCursor::GetSingleton();
 			if (!a_hide && w > 1.0f && h > 1.0f) {
 				WriteGameCursor(w, h, x, y);
 			}
-			m->uiMovie->SetVisible(!a_hide);
+			if (mc && s_applied.load() != (a_hide ? 1 : 0)) {
+				mc->SetCursorVisibility(!a_hide);
+			}
+			if (auto m = ui ? ui->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr; m && m->uiMovie) {
+				m->uiMovie->SetVisible(!a_hide);
+			}
+			s_applied = a_hide ? 1 : 0;
+			spdlog::info("Game cursor {}", a_hide ? "hidden: the forge's ring is the pointer" : "shown again");
 		};
-		if (task) {
+		if (auto* task = SKSE::GetTaskInterface()) {
 			task->AddUITask(apply);
 		} else {
 			apply();
 		}
 	}
+
 
 	float SecondsSinceDrawn()
 	{
