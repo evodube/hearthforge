@@ -148,6 +148,25 @@ namespace Scene
 	// Leaves out the triangles that lie on these bones (a bow's own string, drawn rigid on it)
 	void DropBoneTris(Id a_id, const std::vector<int>& a_bones);
 
+	// The work being forged: its drawn shapes' vertices read back once (as Geometry, but by shape, every vertex once: in
+	// the mesh's own space, its normals too, and its triangles), then drawn where the caller puts each vertex (in the lab,
+	// whatever its placement), with the normals given and its tangent frames turned by a_rot (its own space to the lab).
+	// False until it's all in. Its look (Look) is its own as ever.
+	struct MorphPart
+	{
+		std::vector<float>         pos, nrm;  // x y z a vertex
+		std::vector<std::uint32_t> idx;
+		std::string                name;
+	};
+	bool MorphBase(Id a_id, std::vector<MorphPart>& a_out);
+	struct MorphDraw
+	{
+		std::vector<float>                pos, nrm;  // the lab, a vertex each
+		const std::vector<std::uint32_t>* idx = nullptr;  // the triangles to draw (null: all of them)
+	};
+	void SetMorph(Id a_id, const std::vector<MorphDraw>& a_parts, const float (&a_rot)[9]);  // a part a shape, in MorphBase's order
+	void ClearMorph(Id a_id);  // drawn as loaded again
+
 	// Lab space <-> screen pixels
 	bool  Project(const hb::Vec3& a_p, float& a_sx, float& a_sy);
 	bool  Unproject(float a_sx, float a_sy, double a_planeZ, double& a_x, double& a_y);

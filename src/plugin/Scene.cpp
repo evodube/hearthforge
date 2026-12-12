@@ -77,6 +77,29 @@ namespace Scene
 			std::vector<Xf>               boneLocal;  // local to the parent bone (or the prop's own space)
 			std::vector<Xf>               pose;       // as asked (empty: as loaded)
 			std::vector<int>              dropBones;
+
+			// moved by the caller (the work being forged): each drawn shape read back once, then drawn with its vertices
+			// where the caller puts them (the lab), its normals as given and its tangent frames turned with it
+			struct MorphShape
+			{
+				int                        shapeIndex = -1;
+				std::uint64_t              gid = 0, desc = 0;
+				std::uint32_t              stride = 0, vertexCount = 0;
+				bool                       full = true;
+				std::vector<std::uint8_t>  raw;
+				std::vector<std::uint16_t> idx;
+				float                      rel[9]{ 1, 0, 0, 0, 1, 0, 0, 0, 1 }, relPos[3]{}, relScale = 1.0f;  // the shape in the prop's own space
+				std::string                name;
+			};
+			std::vector<MorphShape> morphs;
+			int                     morphState = 0;  // 0 not asked, 1 reading back, 2 ready, 3 none
+			int                     morphTries = 0;
+			struct MorphNow
+			{
+				std::shared_ptr<const std::vector<std::uint8_t>>  verts;
+				std::shared_ptr<const std::vector<std::uint16_t>> idx;
+			};
+			std::vector<MorphNow> morphNow;  // a shape each (empty: as loaded)
 		};
 
 		// ---- skinned meshes: read back, then bent on the CPU each frame (a bow's limbs)
@@ -1983,6 +2006,229 @@ namespace Scene
 		}
 	}
 
+	bool MorphBase(Id a_id, std::vector<MorphPart>& a_out)
+	{
+		a_out.clear();
+		if (!Valid(a_id) || !g_props[a_id].node) {
+			return false;
+		}
+		auto& p = g_props[a_id];
+		if (p.morphState == 3) {
+			return false;
+		}
+		if (p.morphState == 0) {
+			p.morphs.clear();
+			int shapeIndex = -1;
+			RE::BSVisit::TraverseScenegraphGeometries(p.node.get(), [&](RE::BSGeometry* a_geo) {
+				++shapeIndex;
+				Buffers bufs;
+				if (!BuffersOf(a_geo, bufs) || !Visible(a_geo, p.node.get()) || LeftOut(p, a_geo)) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				// a glow (an effect shader) isn't the steel, nor a part dressed in an effect's texture
+				if (auto* prop = a_geo->GetGeometryRuntimeData().shaderProperty.get(); prop) {
+					if (netimmerse_cast<RE::BSEffectShaderProperty*>(prop)) {
+						return RE::BSVisit::BSVisitControl::kContinue;
+					}
+				}
+				if (bufs.vertexCount == 0 || bufs.vertexCount > 65535 || bufs.indexCount == 0) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				Prop::MorphShape ms;
+				ms.shapeIndex = shapeIndex;
+				ms.desc = bufs.desc;
+				ms.stride = static_cast<std::uint32_t>(bufs.desc & 0xF) * 4;
+				ms.vertexCount = bufs.vertexCount;
+				ms.name = a_geo->name.c_str() ? a_geo->name.c_str() : "";
+				const auto fl = static_cast<std::uint16_t>(bufs.desc >> 44);
+				{
+					UINT next = ms.stride;
+					for (int attr : { 1, 3, 4, 5 }) {
+						if (fl & (1 << attr)) {
+							next = (std::min)(next, static_cast<UINT>((bufs.desc >> (4 * attr + 2)) & 0x3C));
+						}
+					}
+					ms.full = (fl & 0x400) != 0 || next >= 16;
+				}
+				Relative(p.node->world, a_geo->world, ms.rel, ms.relPos, ms.relScale);
+				ms.gid = (reinterpret_cast<std::uint64_t>(bufs.vb) ^ (static_cast<std::uint64_t>(bufs.vertexCount) << 48) ^ (bufs.desc * 0x9E3779B97F4A7C15ull)) + 0x3F0E;
+				Render3D::RequestGeometry(ms.gid, bufs.vb, bufs.ib, bufs.desc, bufs.vertexCount, bufs.indexCount);
+				p.morphs.push_back(std::move(ms));
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+			if (p.morphs.empty()) {
+				spdlog::info("{}: nothing in it to forge (no shapes read back)", p.model);
+				p.morphState = 3;
+				return false;
+			}
+			p.morphState = 1;
+			p.morphTries = 0;
+		}
+		if (p.morphState == 1) {
+			for (auto& ms : p.morphs) {
+				if (!ms.raw.empty()) {
+					continue;
+				}
+				std::vector<float>         pos;
+				std::vector<std::uint16_t> idx;
+				if (!Render3D::GeometryResult(ms.gid, pos, idx) || !Render3D::GeometryRaw(ms.gid, ms.raw)) {
+					ms.raw.clear();
+					if (++p.morphTries > 900) {
+						spdlog::warn("{}: its mesh never came back from the graphics card", p.model);
+						p.morphState = 3;
+					}
+					return false;
+				}
+				ms.idx = std::move(idx);
+			}
+			p.morphState = 2;
+		}
+		// each shape's vertices in the prop's own space
+		for (const auto& ms : p.morphs) {
+			MorphPart out;
+			out.name = ms.name;
+			const UINT po = static_cast<UINT>((ms.desc >> 2) & 0x3C), no = static_cast<UINT>((ms.desc >> 14) & 0x3C);
+			const bool hasN = ((ms.desc >> 44) & 8) != 0;
+			const std::size_t n = (std::min)(static_cast<std::size_t>(ms.vertexCount), ms.raw.size() / (std::max)(1u, ms.stride));
+			out.pos.resize(n * 3);
+			if (hasN) {
+				out.nrm.resize(n * 3);
+			}
+			for (std::size_t k = 0; k < n; ++k) {
+				const auto* v = ms.raw.data() + k * ms.stride;
+				float       q[3];
+				if (ms.full) {
+					std::memcpy(q, v + po, 12);
+				} else {
+					std::uint16_t h[3];
+					std::memcpy(h, v + po, 6);
+					q[0] = HalfF(h[0]), q[1] = HalfF(h[1]), q[2] = HalfF(h[2]);
+				}
+				for (int i = 0; i < 3; ++i) {
+					out.pos[k * 3 + i] = (ms.rel[i * 3] * q[0] + ms.rel[i * 3 + 1] * q[1] + ms.rel[i * 3 + 2] * q[2]) * ms.relScale + ms.relPos[i];
+				}
+				if (hasN) {
+					const float nn[3] = { v[no] / 127.5f - 1.0f, v[no + 1] / 127.5f - 1.0f, v[no + 2] / 127.5f - 1.0f };
+					float       r[3];
+					for (int i = 0; i < 3; ++i) {
+						r[i] = ms.rel[i * 3] * nn[0] + ms.rel[i * 3 + 1] * nn[1] + ms.rel[i * 3 + 2] * nn[2];
+					}
+					const float l = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+					for (int i = 0; i < 3; ++i) {
+						out.nrm[k * 3 + i] = l > 1e-6f ? r[i] / l : (i == 2 ? 1.0f : 0.0f);
+					}
+				}
+			}
+			for (auto i : ms.idx) {
+				if (i < n) {
+					out.idx.push_back(i);
+				}
+			}
+			out.idx.resize(out.idx.size() / 3 * 3);
+			a_out.push_back(std::move(out));
+		}
+		return !a_out.empty();
+	}
+
+	void SetMorph(Id a_id, const std::vector<MorphDraw>& a_parts, const float (&a_rot)[9])
+	{
+		if (!Valid(a_id)) {
+			return;
+		}
+		auto& p = g_props[a_id];
+		if (p.morphState != 2 || a_parts.size() != p.morphs.size()) {
+			return;
+		}
+		p.morphNow.resize(p.morphs.size());
+		auto enc = [](float v) { return static_cast<std::uint8_t>(std::clamp((v * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f)); };
+		for (std::size_t s = 0; s < p.morphs.size(); ++s) {
+			const auto& ms = p.morphs[s];
+			const auto& d = a_parts[s];
+			auto&       now = p.morphNow[s];
+			const std::size_t n = (std::min)(static_cast<std::size_t>(ms.vertexCount), ms.raw.size() / (std::max)(1u, ms.stride));
+			if (d.pos.size() < n * 3) {
+				now = {};
+				continue;
+			}
+			auto      out = std::make_shared<std::vector<std::uint8_t>>(ms.raw);
+			const UINT po = static_cast<UINT>((ms.desc >> 2) & 0x3C), no = static_cast<UINT>((ms.desc >> 14) & 0x3C), to = static_cast<UINT>((ms.desc >> 18) & 0x3C);
+			const auto flags = static_cast<std::uint16_t>(ms.desc >> 44);
+			const bool hasN = (flags & 8) != 0, hasT = (flags & 16) != 0;
+			// the shape's own space to the lab, for its tangent frames: the caller's turn after the shape's own
+			float R[9];
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					R[i * 3 + j] = a_rot[i * 3] * ms.rel[j] + a_rot[i * 3 + 1] * ms.rel[3 + j] + a_rot[i * 3 + 2] * ms.rel[6 + j];
+				}
+			}
+			auto turn = [&](const float* v, float* o) {
+				for (int i = 0; i < 3; ++i) {
+					o[i] = R[i * 3] * v[0] + R[i * 3 + 1] * v[1] + R[i * 3 + 2] * v[2];
+				}
+				const float l = std::sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+				if (l > 1e-6f) {
+					o[0] /= l, o[1] /= l, o[2] /= l;
+				}
+			};
+			for (std::size_t k = 0; k < n; ++k) {
+				auto*       v = out->data() + k * ms.stride;
+				const float* P = &d.pos[k * 3];
+				// the bitangent: x in the position's w, y and z in the normal's and tangent's w
+				float b0[3] = { 0, 0, 0 }, t0[3] = { 1, 0, 0 };
+				if (ms.full) {
+					std::memcpy(&b0[0], v + po + 12, 4);
+				} else {
+					std::uint16_t h;
+					std::memcpy(&h, v + po + 6, 2);
+					b0[0] = HalfF(h);
+				}
+				if (hasN) {
+					b0[1] = v[no + 3] / 127.5f - 1.0f;
+				}
+				if (hasT) {
+					b0[2] = v[to + 3] / 127.5f - 1.0f;
+					t0[0] = v[to] / 127.5f - 1.0f, t0[1] = v[to + 1] / 127.5f - 1.0f, t0[2] = v[to + 2] / 127.5f - 1.0f;
+				}
+				float bt[3], tt[3];
+				turn(b0, bt);
+				turn(t0, tt);
+				if (ms.full) {
+					std::memcpy(v + po, P, 12);
+					std::memcpy(v + po + 12, &bt[0], 4);
+				} else {
+					const std::uint16_t h[4] = { ToHalf(P[0]), ToHalf(P[1]), ToHalf(P[2]), ToHalf(bt[0]) };
+					std::memcpy(v + po, h, 8);
+				}
+				if (hasN && d.nrm.size() >= n * 3) {
+					const float* N = &d.nrm[k * 3];
+					v[no] = enc(N[0]), v[no + 1] = enc(N[1]), v[no + 2] = enc(N[2]), v[no + 3] = enc(bt[1]);
+				}
+				if (hasT) {
+					v[to] = enc(tt[0]), v[to + 1] = enc(tt[1]), v[to + 2] = enc(tt[2]), v[to + 3] = enc(bt[2]);
+				}
+			}
+			now.verts = std::move(out);
+			auto idx = std::make_shared<std::vector<std::uint16_t>>();
+			const auto& src = d.idx ? *d.idx : std::vector<std::uint32_t>{};
+			if (d.idx) {
+				idx->reserve(src.size());
+				for (auto i : src) {
+					idx->push_back(static_cast<std::uint16_t>(i < n ? i : 0));
+				}
+			} else {
+				*idx = ms.idx;
+			}
+			now.idx = std::move(idx);
+		}
+	}
+
+	void ClearMorph(Id a_id)
+	{
+		if (Valid(a_id)) {
+			g_props[a_id].morphNow.clear();
+		}
+	}
+
 	bool Skin(Id a_id, SkinInfo& a_out)
 	{
 		if (!Valid(a_id) || !g_props[a_id].node) {
@@ -2371,6 +2617,26 @@ namespace Scene
 					it.desc = sk->desc;
 					it.indexCount = static_cast<std::uint32_t>(sk->kept ? sk->kept->size() : 0);
 				}
+				const Prop::MorphNow* mo = nullptr;
+				const Prop::MorphShape* ms = nullptr;
+				if (p.morphState == 2 && p.morphNow.size() == p.morphs.size()) {
+					for (std::size_t k = 0; k < p.morphs.size(); ++k) {
+						if (p.morphs[k].shapeIndex == shapeIndex && p.morphNow[k].verts) {
+							mo = &p.morphNow[k], ms = &p.morphs[k];
+						}
+					}
+					if (!mo) {
+						return RE::BSVisit::BSVisitControl::kContinue;  // (a shape the work doesn't have now)
+					}
+					it.dynVerts = mo->verts;
+					it.dynIdx = mo->idx;
+					it.dynKey = (static_cast<std::uint64_t>(&p - g_props.data()) << 16) + static_cast<std::uint64_t>(shapeIndex) + 0x3F0E0000ull;
+					it.desc = ms->desc;
+					it.indexCount = static_cast<std::uint32_t>(mo->idx ? mo->idx->size() : 0);
+					if (!it.indexCount) {
+						return RE::BSVisit::BSVisitControl::kContinue;
+					}
+				}
 				// The geometry's place, with the prop's stretches: along its own axes (inside its rotation) and along the
 				// lab's (outside it). One matrix, not a pure rotation: world = W R S (rel) * s + t.
 				{
@@ -2408,6 +2674,12 @@ namespace Scene
 							}
 						}
 						it.pos[0] = pw.translate.x, it.pos[1] = pw.translate.y, it.pos[2] = pw.translate.z;
+					}
+					if (mo) {  // (its vertices are already where they go)
+						const float id[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+						std::memcpy(it.rot, id, sizeof(id));
+						it.pos[0] = it.pos[1] = it.pos[2] = 0.0f;
+						it.scale = 1.0f;
 					}
 				}
 				auto* set = mat ? mat->textureSet.get() : nullptr;

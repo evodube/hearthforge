@@ -211,8 +211,41 @@ float3 Tempered(float3 albedo, float h)
 	return lerp(albedo, c * clamp(L / 0.3, 0.6, 1.6), smoothstep(0.42, 0.56, h) * 0.85);
 }
 
+// Hot iron (mode 5, the forge): where a point is in the work's own frame (metres), from the frame the plugin sends
+// (cookRef its origin, edgeP[0..2] its axes, each a metre long in it)
+float3 HotLocal(float3 w)
+{
+	float3 r = w - cookRef.xyz;
+	return float3(dot(r, edgeP[0].xyz), dot(r, edgeP[1].xyz), dot(r, edgeP[2].xyz));
+}
+// its heat there: the cells over the work (edgeO.x across, edgeO.y along, edgeX the grid's extent in the frame), the
+// heat each (cook[12], row by row), eased between their middles
+float HotHeat(float3 w)
+{
+	float3 l = HotLocal(w);
+	int    nx = max(1, (int)(edgeO.x + 0.5)), ny = max(1, (int)(edgeO.y + 0.5));
+	float  u = saturate((l.x - edgeX.x) / max(edgeX.y - edgeX.x, 1e-4)), v = saturate((l.y - edgeX.z) / max(edgeX.w - edgeX.z, 1e-4));
+	float  fx = clamp(u * nx - 0.5, 0, nx - 1), fy = clamp(v * ny - 0.5, 0, ny - 1);
+	int    x0 = (int)floor(fx), y0 = (int)floor(fy), x1 = min(x0 + 1, nx - 1), y1 = min(y0 + 1, ny - 1);
+	float  bands[12] = { cookA.x, cookA.y, cookA.z, cookA.w, cookB.x, cookB.y, cookB.z, cookB.w, cookC.x, cookC.y, cookC.z, cookC.w };
+	float  a = lerp(bands[min(y0 * nx + x0, 11)], bands[min(y0 * nx + x1, 11)], fx - x0);
+	float  b = lerp(bands[min(y1 * nx + x0, 11)], bands[min(y1 * nx + x1, 11)], fx - x0);
+	return lerp(a, b, fy - y0);
+}
+// the glow of steel by its heat, as the preview's: dull red, cherry, orange, yellow, white
+float3 BlackBody(float h)
+{
+	float  t = saturate((h - 0.28) / 0.72);
+	float3 c = lerp(float3(0, 0, 0), float3(0.42, 0.025, 0), smoothstep(0, 0.16, t));
+	c = lerp(c, float3(1.05, 0.1, 0.015), smoothstep(0.12, 0.36, t));
+	c = lerp(c, float3(1.6, 0.42, 0.05), smoothstep(0.34, 0.58, t));
+	c = lerp(c, float3(2.1, 1.05, 0.22), smoothstep(0.56, 0.8, t));
+	return lerp(c, float3(2.9, 2.4, 1.7), smoothstep(0.82, 1, t));
+}
+
 float3 Cooked(float3 albedo, float c)
 {
+	if (cookAxis.w > 4.5) return albedo;  // (hot iron: its own below)
 	// a bowstring's wax (mode 4): bare cord pale, waxed darker and warmer, along it as the temper is (the preview's tint)
 	if (cookAxis.w > 3.5) return albedo * (float3(235, 225, 205) - saturate(c) * float3(45, 62, 95)) / 255.0;
 	if (cookAxis.w > 2.5) return Tempered(albedo, c);
@@ -236,6 +269,7 @@ float3 Cooked(float3 albedo, float c)
 float CookAt(float3 n, float3 w)
 {
 	if (cookAxis.w < 0.5) return 0;
+	if (cookAxis.w > 4.5) return HotHeat(w);
 	if (cookAxis.w < 1.5) return cookA.x;
 	if (cookAxis.w > 2.5) {
 		// along an axis (a blade's heat, heel to tip): xyz the axis over its length, cookRef.xyz where it starts
@@ -419,6 +453,21 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		cookC += bl * 0.25 * fx.z * saturate(cookC);
 	}
 	albedo = Cooked(albedo, cookC);
+	// hot iron: its scale dark over its own colour (darker as it glows), the glow itself by its heat, flaking where the
+	// scale lifts (the preview's)
+	float3 hotGlow = 0;
+	float  scaleOn = 0;
+	if (cookAxis.w > 4.5) {
+		float3 lp = HotLocal(i.wpos);
+		scaleOn = saturate(edgeY.x);
+		float lumS = dot(albedo, float3(0.3, 0.59, 0.11));
+		float scl = scaleOn * (1 - 0.35 * smoothstep(0.5, 0.9, cookC));
+		albedo = lerp(albedo, float3(0.045, 0.04, 0.038) * (0.7 + 0.9 * lumS), scl);
+		albedo *= 1 - 0.75 * smoothstep(0.32, 0.6, cookC);
+		float crust = Noise3(lp * 160) * 0.6 + Noise3(lp * 520) * 0.4;
+		float flake = smoothstep(0.62, 0.8, crust) * scaleOn;
+		hotGlow = BlackBody(cookC - 0.04 * flake) * (0.82 + 0.3 * crust) * (1 - 0.3 * flake) * edgeY.y;
+	}
 	// flour dusted on: speckled and patchy, on what faces up (round a spot, if it has one: the board round the dough)
 	if (fx.y > 0.01) {
 		float up = saturate(N0.z * 1.5 - 0.2);
@@ -526,7 +575,11 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 		float  fres = 0.35 + 0.65 * pow(1 - saturate(dot(N, V)), 4);
 		env = Lin(texEnv.SampleLevel(smpWrap, R, 2).rgb) * misc.x * m * fres * (hemi * 2.2 + keyColor.rgb * 0.25);
 	}
-	float3 col = albedo * light + sp + env + emissive.rgb;
+	if (cookAxis.w > 4.5) {  // (scale is dull: little shine and no mirror)
+		sp *= 1 - 0.75 * scaleOn;
+		env *= 1 - 0.85 * scaleOn;
+	}
+	float3 col = albedo * light + sp + env + emissive.rgb + hotGlow;
 	if (fogC.w > 0) {
 		// the night closing in with distance (the preview's fog)
 		float dc = length(camPos.xyz - i.wpos) * fogC.w;
