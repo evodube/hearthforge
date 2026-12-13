@@ -93,6 +93,7 @@ namespace Config
 		put("Rewards", "Fine", f(v.fine));
 		put("Rewards", "Superb", f(v.superb));
 		put("Rewards", "Masterwork", f(v.masterwork));
+		put("Rewards", "RankCap", b(v.rankCap));
 		put("Rewards", "Name", v.nameFormat);
 		put("Play", "MouseSpeed", f(v.mouseSpeed));
 		put("Play", "StickSpeed", f(v.stickSpeed));
@@ -136,6 +137,7 @@ namespace Config
 		v.fine = std::clamp(Float("Rewards", "Fine", v.fine), 0.0f, 100.0f);
 		v.superb = std::clamp(Float("Rewards", "Superb", v.superb), 0.0f, 100.0f);
 		v.masterwork = std::clamp(Float("Rewards", "Masterwork", v.masterwork), 0.0f, 100.0f);
+		v.rankCap = Bool("Rewards", "RankCap", v.rankCap);
 		if (auto n = Str("Rewards", "Name", ""); n.find("{name}") != std::string::npos) {
 			v.nameFormat = n;
 		}

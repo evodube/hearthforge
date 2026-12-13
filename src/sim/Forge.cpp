@@ -2366,6 +2366,9 @@ namespace hf
 		std::fill(m_heat.begin(), m_heat.end(), 0.0);
 		m_polish = 1, m_dirty = true;
 		m_card = {};
+		if (qi > m_qMax) {  // (no better than one above the smith's own rank, however good the work)
+			m_card.earned = qi, qi = m_qMax;
+		}
 		m_card.qi = qi, m_card.overall = ov, m_card.verdict = (m_head ? kVerdictHead : kVerdict)[qi];
 		m_card.rows = { { "Shaped true", shape }, { "Sound steel", steel }, { "True blows", blows }, { "Heats (" + std::to_string(m_heats) + ", par " + std::to_string(m_par) + ")", heats },
 			{ "Quenched at cherry, drawn in time", heatK * timing }, { "Straight", straight } };

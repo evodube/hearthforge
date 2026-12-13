@@ -29,6 +29,7 @@ namespace Config
 		float fine = 10.0f;
 		float superb = 20.0f;
 		float masterwork = 25.0f;
+		bool  rankCap = true;  // no better than one above the smith's rank by their Smithing (Plain under 30, Fine 30, Superb 55, Masterwork 80)
 		// its name: {quality} the quality, {name} the item's own (the player's language: Hearthforge_<LANG>.txt)
 		std::string nameFormat = "{quality} {name}";
 

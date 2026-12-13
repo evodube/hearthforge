@@ -84,7 +84,8 @@ namespace Smith
 		Job                        g_job;
 		std::unique_ptr<hf::Forge> g_work;
 		hf::M3                     g_modelToLocal;  // the item's mesh (game units) to the work's frame (metres, turned)
-		bool                       g_confirm = false, g_applied = false, g_finished = false, g_spear = false, g_forgedHere = false;  // (a polearm: its head worked as a blade)
+		bool                       g_confirm = false, g_applied = false, g_finished = false, g_spear = false, g_forgedHere = false;
+		int                        g_smithing = 0;  // the player's Smithing when the work began  // (a polearm: its head worked as a blade)
 		std::string                g_resultName;
 		bool                       g_inCrafting = false;
 
@@ -141,6 +142,9 @@ namespace Smith
 #include "Smithy.inl"
 
 		// ---------------------------------------------------------------- the game's forge
+		// a smith's rank by their Smithing: 1 Plain (under 30), 2 Fine (30), 3 Superb (55), 4 Masterwork (80)
+		int SmithRank(int a_skill) { return a_skill >= 80 ? 4 : a_skill >= 55 ? 3 : a_skill >= 30 ? 2 : 1; }
+
 		RE::GPtr<RE::CraftingMenu> Crafting()
 		{
 			auto* ui = RE::UI::GetSingleton();
@@ -439,6 +443,11 @@ namespace Smith
 				Fail("found nothing to forge on this item's mesh");
 				return;
 			}
+			// the best it can come out: one grade above the smith's own rank by their Smithing
+			if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+				g_smithing = static_cast<int>(pc->AsActorValueOwner()->GetActorValue(RE::ActorValue::kSmithing));
+			}
+			g_work->SetQualityCap(Config::Get().rankCap ? (std::min)(4, SmithRank(g_smithing) + 1) : 4);
 			spdlog::info("{}: {}", g_job.name, g_work->Describe());
 			Scene::Hide(P.item, false);
 			if (Config::Get().ask) {

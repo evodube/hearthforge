@@ -450,7 +450,13 @@ void AskCard(float W, float H)
 		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", WorkNoun(), c.fine,
 			c.superb, c.masterwork, c.crude),
 		false);
-	y += F.g16->FontSize * 1.45f + S(18);
+	y += F.g16->FontSize * 1.45f;
+	if (c.rankCap) {  // how far their rank lets them go
+		RichC(dl, F.g16, W * 0.5f, y, IM_COL32(235, 229, 214, 204), IM_COL32(255, 255, 255, 255),
+			TrF("Your Smithing ({}) makes you a {} smith: you can forge up to <b>{}</b>.", g_smithing, Tr(hf::kQualities[SmithRank(g_smithing)]), Tr(hf::kQualities[g_work->qualityCap()])), false);
+		y += F.g16->FontSize * 1.45f;
+	}
+	y += S(18);
 	switch (Buttons("ask", { { Tr("Quick"), false }, { Tr("Forge by Hand"), true } }, W * 0.5f, y)) {
 	case 0: Post(Act::Quick); break;
 	case 1: Post(Act::ByHand); break;
@@ -537,6 +543,11 @@ void ResultCard(float W, float H)
 	RichC(dl, F.g16, W * 0.5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
 		TrF("Overall <b>{}%</b> \xc2\xb7 70% Fine \xc2\xb7 85% Superb \xc2\xb7 94% Masterwork \xc2\xb7 under 45% Crude", static_cast<int>(std::round(c.overall * 100))), false);
 	y += F.g16->FontSize * 1.45f + S(6);
+	if (c.earned >= 0) {  // held to their rank
+		RichC(dl, F.g16, W * 0.5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(kEmber, a),
+			TrF("The work was <b>{}</b>, but your Smithing ({}) makes it no better than {}.", Tr(hf::kQualities[c.earned]), g_smithing, Tr(hf::kQualities[c.qi])), false);
+		y += F.g16->FontSize * 1.45f + S(4);
+	}
 	RichC(dl, F.g19, W * 0.5f, y, Alpha(kInkC, a), Alpha(kInkC, a), Tr(c.verdict), false);
 	y += F.g19->FontSize * 1.45f + S(10);
 	{  // the stats: two columns of bars

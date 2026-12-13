@@ -155,6 +155,7 @@ namespace hf
 		std::vector<std::pair<std::string, double>> rows;  // what it was judged on (English), 0..1
 		std::string                               verdict;
 		double                                    stat0 = 0, stat1 = 0;  // the item's damage before and after
+		int                                       earned = -1;  // what the work itself earned, when the smith's rank held it lower (else -1)
 	};
 
 	// The gauge and the help line, as the preview's HUD has them (English: the plugin translates)
@@ -184,6 +185,9 @@ namespace hf
 		bool BuildHead(std::vector<Part> a_parts, const HeadSpec& a_spec, const Metal& a_metal);
 		bool head() const { return m_head; }
 		HeadSpec::Family family() const { return m_family; }
+		// the best it can come out: one above the smith's own rank (1 Plain .. 4 Masterwork)
+		void SetQualityCap(int a_qi) { m_qMax = a_qi < 1 ? 1 : a_qi > 4 ? 4 : a_qi; }
+		int  qualityCap() const { return m_qMax; }
 		bool             pick() const { return m_pick; }
 		void Start();  // By Hand: to the fire
 
@@ -397,6 +401,7 @@ namespace hf
 		bool                            m_head = false;
 		HeadSpec::Family                m_family = HeadSpec::Family::Axe;
 		bool                            m_pick = false;  // a pick: its spikes, as a mace's flanges
+		int                             m_qMax = 4;      // the best it can come out (the smith's rank, one above)
 		std::vector<Strip>              m_strips;
 		std::vector<MarkRef>            m_mk;
 		struct HeadPart

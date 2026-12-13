@@ -58,6 +58,7 @@ namespace Menu
 			Changed(UI::SliderFloat(L("Fine").c_str(), &v.fine, 0.0f, 50.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Superb").c_str(), &v.superb, 0.0f, 75.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Masterwork").c_str(), &v.masterwork, 0.0f, 100.0f, "%.0f%%"));
+			Changed(UI::Checkbox(L("No better than one grade above your Smithing rank").c_str(), &v.rankCap));
 			Hint("The weapon's damage at each quality, on top of the game's own. Plain is the game's own weapon.");
 			UI::SeparatorText(L("Controls and sound").c_str());
 			Changed(UI::SliderFloat(L("Mouse speed").c_str(), &v.mouseSpeed, 0.2f, 3.0f, "%.2f"));
