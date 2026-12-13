@@ -71,7 +71,7 @@ namespace hf
 	// ------------------------------------------------------------------ the smithy (the preview's world)
 	inline const V kFire{ -0.15, 1.5, -2.35 };
 	inline const V kAnvilFace{ 1.084, 0.846, -0.26 };  // the middle of its face
-	inline const V kWater{ 1.3464, 0.39, 0.5615 };   // the trough's water: the horse trough's own, raised 6 cm (0.33 to 0.39) so a head goes all under
+	inline const V kWater{ 1.3464, 0.34, 0.5615 };   // the trough's water: the horse trough's own (0.236 m in its mesh) raised to 0.34, so a head goes all under
 	inline constexpr double kTroughFloor = 0.08;      // the trough's floor under its water (its mesh's): the work held off it
 	V AnvilAxis();   // the anvil's length (the horn's way)
 	V TroughAxis();

@@ -105,7 +105,7 @@ namespace smithy
 	const Layout     kForgeAt{ -130.0, { -12.119, 170.581, 0.0 } };
 	const Layout     kAnvilAt{ 115.0, { 77.836, 13.539, 0.0 } };
 	const Layout     kTroughAt{ 30.0, { 94.287, -39.32, 0.0 } };
-	constexpr double kWaterRaise = 0.06;  // metres: the trough's water up from its mesh's (0.33 m) to 0.39, under the rim (0.45)
+	constexpr double kWaterRaise = 0.104;  // metres: the trough's water up from its mesh's (16.5 units, 0.236 m) to 0.34, as the sim has it (the rim's at 0.43)
 	constexpr double kRopeDrop = 1.391;    // the rope's end, run down from where it hangs (1.39 m up) to the handle on the ground
 	constexpr double kHandleDrop = 1.333;  // the bellows handle (in the forge's mesh it hangs at 1.34 m), lowered to the ground
 	const V          kYC{ 0.25, 0, -1.2 };  // the courtyard: one wall length a side, the smithy in the middle
@@ -168,7 +168,7 @@ namespace smithy
 		g_s.anvil = Piece(kAnvil, kAnvilAt, {});
 		// the trough, and its own water drawn as the preview's water: dark, nearly clear, its ripples drifting
 		g_s.trough = Piece(kTrough, kTroughAt, { "water" });
-		// (its water raised 6 cm from where the mesh has it, toward the rim: a head goes all the way under)
+		// (its water raised 10 cm from where the mesh has it, toward the rim: a head goes all the way under)
 		Layout wat = kTroughAt;
 		wat.at.z += kWaterRaise / 0.0142875;
 		g_s.water = Part(kTrough, wat, { "water" });

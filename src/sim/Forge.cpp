@@ -1600,10 +1600,24 @@ namespace hf
 		const V Zv = (kUp - Y * Y.y).Normalized(), X = Y.Cross(Zv);
 		Pose    r;
 		r.q = m_head ? QHead(m_strips[0], Zv.Cross(Y), Y, Zv) : Basis(X, Y, Zv);  // a head: top first, held by the eye, its face up
-		V grip{ 0.26, 0.94, -1.38 };  // down in the embers (not on top of them), still off the coal bed under them
+		V grip{ 0.24, 0.94, -1.48 };  // where the tongs come over the rim (the work's then laid down into the coals)
 		r.s = m_hs;  // shown larger in the fire, to read at the forge's distance
 		grip += Y * m_slide;  // held deeper in the coals, drawn back a little, or slid out over the rim
 		r.p = grip - r.q.Rotate(GripLocal(0.01)) * r.s;
+		// laid down into the coals: its lowest point set just into the bed's top, whatever its shape (a head's held high by
+		// the eye), no further than the tongs can go and still clear the forge's rim, and as far as it's in the fire (drawn
+		// out over the rim, it rises with the tongs as it was)
+		constexpr double kCoalTop = 0.43, kCoalDrop = 0.14;
+		double           low = 1e9;
+		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+			for (const auto i : drawnIdx(pi)) {
+				low = std::min(low, r.p.y + (r.q.Rotate(V{ m_now[pi][i * 3], m_now[pi][i * 3 + 1], m_now[pi][i * 3 + 2] }) * r.s).y);
+			}
+		}
+		const double out = SlideOut(), inFire = Clamp((m_slide - out * 0.45) / (kSlideRest - out * 0.45), 0, 1);
+		if (low < 1e8) {
+			r.p.y += std::max(kCoalTop - low, -kCoalDrop) * inFire;
+		}
 		return r;
 	}
 	Pose Forge::PoseAnvil()  // flat on the face, along the anvil, the mark under the hammer
