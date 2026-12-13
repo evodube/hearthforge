@@ -87,6 +87,7 @@ namespace Config
 		auto b = [](bool a_v) { return std::string(a_v ? "1" : "0"); };
 		put("General", "Enabled", b(v.enabled));
 		put("General", "Ask", b(v.ask));
+		put("General", "QuickExit", b(v.quickExit));
 		put("General", "Weapons", b(v.weapons));
 		put("Rewards", "Crude", f(v.crude));
 		put("Rewards", "Fine", f(v.fine));
@@ -129,6 +130,7 @@ namespace Config
 		v = Values{};
 		v.enabled = Bool("General", "Enabled", v.enabled);
 		v.ask = Bool("General", "Ask", v.ask);
+		v.quickExit = Bool("General", "QuickExit", v.quickExit);
 		v.weapons = Bool("General", "Weapons", v.weapons);
 		v.crude = std::clamp(Float("Rewards", "Crude", v.crude), -50.0f, 0.0f);
 		v.fine = std::clamp(Float("Rewards", "Fine", v.fine), 0.0f, 100.0f);

@@ -49,6 +49,7 @@ namespace Menu
 			Changed(UI::Checkbox(L("Forge by hand at the forge").c_str(), &v.enabled));
 			Hint("Off: the forge is the game's own.");
 			Changed(UI::Checkbox(L("Ask each time").c_str(), &v.ask));
+			Changed(UI::Checkbox(L("Leave the forge at once after forging by hand").c_str(), &v.quickExit));
 			Hint("After each item: Quick (the game's own) or Forge by Hand. Off: always by hand.");
 			Changed(UI::Checkbox(L("Melee weapons").c_str(), &v.weapons));
 			Hint("What's forged by hand: swords, daggers, greatswords, war axes, battleaxes, maces and warhammers. Everything else (bows, armor) is the game's own.");

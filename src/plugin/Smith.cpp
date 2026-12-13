@@ -84,7 +84,7 @@ namespace Smith
 		Job                        g_job;
 		std::unique_ptr<hf::Forge> g_work;
 		hf::M3                     g_modelToLocal;  // the item's mesh (game units) to the work's frame (metres, turned)
-		bool                       g_confirm = false, g_applied = false, g_finished = false, g_spear = false;  // (a polearm: its head worked as a blade)
+		bool                       g_confirm = false, g_applied = false, g_finished = false, g_spear = false, g_forgedHere = false;  // (a polearm: its head worked as a blade)
 		std::string                g_resultName;
 		bool                       g_inCrafting = false;
 
@@ -258,6 +258,7 @@ namespace Smith
 			P = {};
 			Overlay::HideGameCursor(false);
 			ShowCrafting(true);
+			g_forgedHere = true;  // (leaving the forge after this: straight up, not its long hammering out)
 		}
 
 		void BuildScene()
@@ -844,6 +845,19 @@ namespace Smith
 			{
 				if (a_e && std::string_view(a_e->menuName.c_str()) == RE::CraftingMenu::MENU_NAME) {
 					g_inCrafting = a_e->opening;
+					if (!a_e->opening && g_forgedHere && Config::Get().quickExit) {
+						// forged by hand at it: the forge left at once (the game's own way out is a long hammering out, slow
+						// to get through), once the menu's gone
+						g_forgedHere = false;
+						SKSE::GetTaskInterface()->AddTask([] {
+							if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc && pc->GetOccupiedFurniture()) {
+								pc->StopInteractingQuick(true);
+								spdlog::info("Left the forge at once");
+							}
+						});
+					} else if (a_e->opening) {
+						g_forgedHere = false;
+					}
 					if (!a_e->opening) {
 						SKSE::GetTaskInterface()->AddTask([] {
 							// the crafting menu closed under the forge (another mod closing it): the forge closes with it,

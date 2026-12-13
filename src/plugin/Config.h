@@ -21,6 +21,7 @@ namespace Config
 	{
 		bool enabled = true;  // off: the forge is the game's own, as if we weren't here
 		bool ask = true;      // ask Quick or By Hand after each item (off: always by hand)
+		bool quickExit = true;  // after forging by hand, leave the forge at once when its menu closes (off: the game's own way out)
 		bool weapons = true;  // melee weapons by hand: swords, daggers, greatswords, war axes, battleaxes, maces, warhammers
 
 		// what it earns: the weapon's damage at each quality, on top of the game's own (percent)

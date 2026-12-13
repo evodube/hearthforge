@@ -693,15 +693,17 @@ float4 Shade(VSOut i, bool cut, float3 q, float3 cn)
 }
 
 // the game's effect meshes, as the preview draws them (the forge's flames, its glow, its embers): the texture's green
-// through the palette (its row the base colour's alpha), the base colour and its scale, the vertex colour and alpha;
+// through the palette (its row the base colour's alpha times the vertex's), the base colour and its scale, the vertex colour and alpha;
 // unlit, no fog. Out premultiplied (drawn added or blended by the shape's own blending)
 float4 PSGameFx(VSOut i) : SV_Target
 {
 	float4 t = texDiffuse.Sample(smpWrap, i.uv);
 	t.rgb = Lin(t.rgb);
-	float4 q = texPal.Sample(smpWrap, float2(clamp(t.g, 0.01, 0.99), clamp(fxA.w, 0.02, 0.98)));
-	q.rgb = Lin(q.rgb);
 	bool   noVc = glowC.w < -1.5;  // (the sky's pieces: no vertex colour)
+	// (the palette's row: the base colour's alpha times the vertex's, as the game has it; the base's alone, at full, is a
+	// flame palette's white-blue core all over: blue flames)
+	float4 q = texPal.Sample(smpWrap, float2(clamp(t.g, 0.01, 0.99), clamp(fxA.w * (noVc ? 1.0 : i.col.a), 0.02, 0.98)));
+	q.rgb = Lin(q.rgb);
 	float3 vc = noVc ? 1 : Lin(i.col.rgb);
 	float3 c = fxA.rgb * (fxB.y > 0.5 ? q.rgb : t.rgb) * vc;
 	float  a = fxB.z > 0.5 ? q.a : t.a * fxA.w;
