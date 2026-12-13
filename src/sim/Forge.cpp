@@ -863,7 +863,7 @@ namespace hf
 			m_hp.push_back(std::move(hp));
 		}
 		m_heat.assign(m_S, 0.05), m_burn.assign(m_S, 0.0);
-		m_warp = 0, m_polish = 0, m_scaleLook = 1, m_dirty = true, m_hs = kHeatScale;
+		m_warp = 0, m_polish = 0, m_scaleLook = 1, m_dirty = true, m_hs = kHeatScale - (m_family == HeadSpec::Family::Mace ? 0.25 : 0.0);  // (a mace shown a little smaller: its head reads big)
 		m_par = 3 + 1;
 		m_hiltShown = false;
 		m_now.assign(m_parts.size(), {});
