@@ -33,6 +33,14 @@ namespace
 			return;
 		}
 		*path /= "Hearthforge.log";
+		// the last run's log kept as Hearthforge.1.log: after a crash the game's restarted, and that's the one that tells
+		std::error_code ec;
+		if (std::filesystem::exists(*path, ec)) {
+			auto prev = *path;
+			prev.replace_filename("Hearthforge.1.log");
+			std::filesystem::remove(prev, ec);
+			std::filesystem::rename(*path, prev, ec);
+		}
 		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
 		auto log = std::make_shared<spdlog::logger>("global log", std::move(sink));
 		log->set_level(spdlog::level::info);
