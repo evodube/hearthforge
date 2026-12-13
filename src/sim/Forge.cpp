@@ -187,6 +187,12 @@ namespace hf
 	// ------------------------------------------------------------------ building the work
 	Forge::Forge() { m_pose.q = Q{}; }
 
+	namespace
+	{
+		void HeadCaps(const std::vector<float>& pos, std::vector<std::uint32_t>& idx, double hx, double hz, const V& mid, double girth);
+		void FootCap(const std::vector<float>& pos, std::vector<std::uint32_t> vs, std::vector<std::uint32_t>& idx);
+	}
+
 	bool Forge::BuildBlade(std::vector<Part> a_parts, double a_y0, double a_y1, double a_zc, const Metal& a_metal)
 	{
 		m_metal = a_metal;
@@ -294,6 +300,17 @@ namespace hf
 					bp.bladeIdx.insert(bp.bladeIdx.end(), { a, b, c });
 				}
 			}
+			// any hole a hand across or less left in it (its open foot where the guard was, a gap in the mesh) capped, and its
+			// foot shut across with the outline of its points there (the caps aren't counted in the normals)
+			bp.capAt = bp.bladeIdx.size();
+			HeadCaps(p.pos, bp.bladeIdx, 1e9, 1e9, V{ cx0, y0 + L / 2, zc }, 0);
+			std::vector<std::uint32_t> foot;
+			for (std::size_t v = 0; v < n; ++v) {
+				if (bp.bl[v] && p.pos[v * 3 + 1] < y0 + 0.004) {
+					foot.push_back(static_cast<std::uint32_t>(v));
+				}
+			}
+			FootCap(p.pos, std::move(foot), bp.bladeIdx);
 			m_bp.push_back(std::move(bp));
 		}
 		// 3. the work's length decides its marks: about one per hand's breadth of finished blade
@@ -376,7 +393,7 @@ namespace hf
 		// The work's open rings round the haft (where it was taken out of the eye): the edges only one of its triangles has, welded
 		// by place (a seam splits a point in two), walked into loops. Each one near the haft's line is closed by a fan across it,
 		// faced away from the head's middle, so the head's never hollow.
-		void HeadCaps(const std::vector<float>& pos, std::vector<std::uint32_t>& idx, double hx, double hz, double ymid, double girth)
+		void HeadCaps(const std::vector<float>& pos, std::vector<std::uint32_t>& idx, double hx, double hz, const V& mid, double girth)
 		{
 			const std::size_t n = pos.size() / 3;
 			std::unordered_map<std::uint64_t, std::uint32_t> wmap;
@@ -444,20 +461,60 @@ namespace hf
 					c += p * (1.0 / static_cast<double>(loop.size()));
 					far = std::max(far, std::hypot(p.x - hx, p.z - hz));
 				}
-				if (std::hypot(c.x - hx, c.z - hz) > girth * 1.5 || far > girth * 3) {
-					continue;  // only the eye's: round the haft, no wider than it
+				double rad = 0;
+				for (const auto w : loop) {
+					const V p = at(w);
+					rad = std::max(rad, std::sqrt((p - c).Dot(p - c)));
+				}
+				const bool eye = std::hypot(c.x - hx, c.z - hz) <= girth * 1.5 && far <= girth * 3;  // the eye's: round the haft, no wider than it
+				if (!eye && !(rad < 0.08)) {
+					continue;  // or any other hole a hand across or less (a blade's open foot, a gap the mesh left), never a long seam
 				}
 				V nn{};
 				for (std::size_t i = 0; i < loop.size(); ++i) {
 					const V p = at(loop[i]), q = at(loop[(i + 1) % loop.size()]);
 					nn.x += (p.y - q.y) * (p.z + q.z), nn.y += (p.z - q.z) * (p.x + q.x), nn.z += (p.x - q.x) * (p.y + q.y);
 				}
-				if ((c.x - hx) * nn.x + (c.y - ymid) * nn.y + (c.z - hz) * nn.z < 0) {
+				if ((c - mid).Dot(nn) < 0) {
 					std::reverse(loop.begin(), loop.end());  // the fan wound to face out
 				}
 				for (std::size_t i = 1; i + 1 < loop.size(); ++i) {
 					idx.insert(idx.end(), { rep[loop[0]], rep[loop[i]], rep[loop[i + 1]] });
 				}
+			}
+		}
+
+		// The convex outline (counter-clockwise, seen from above) of some points by their x and z, fanned shut as a cap on idx,
+		// facing down: a blade's foot where the guard was
+		void FootCap(const std::vector<float>& pos, std::vector<std::uint32_t> vs, std::vector<std::uint32_t>& idx)
+		{
+			if (vs.size() < 3) {
+				return;
+			}
+			const auto X = [&](std::uint32_t v) { return pos[v * 3]; };
+			const auto Z = [&](std::uint32_t v) { return pos[v * 3 + 2]; };
+			std::sort(vs.begin(), vs.end(), [&](auto a, auto b) { return X(a) < X(b) || (X(a) == X(b) && Z(a) < Z(b)); });
+			const auto cr = [&](auto o, auto a, auto b) { return (X(a) - X(o)) * (Z(b) - Z(o)) - (Z(a) - Z(o)) * (X(b) - X(o)); };
+			std::vector<std::uint32_t> lo, up;
+			for (const auto v : vs) {
+				while (lo.size() >= 2 && cr(lo[lo.size() - 2], lo.back(), v) <= 0) {
+					lo.pop_back();
+				}
+				lo.push_back(v);
+			}
+			for (auto it = vs.rbegin(); it != vs.rend(); ++it) {
+				while (up.size() >= 2 && cr(up[up.size() - 2], up.back(), *it) <= 0) {
+					up.pop_back();
+				}
+				up.push_back(*it);
+			}
+			lo.pop_back(), up.pop_back();
+			lo.insert(lo.end(), up.begin(), up.end());
+			if (lo.size() < 3) {
+				return;
+			}
+			for (std::size_t i = 1; i + 1 < lo.size(); ++i) {  // x-z counter-clockwise is facing -y the way y = up has it wound
+				idx.insert(idx.end(), { lo[0], lo[i], lo[i + 1] });
 			}
 		}
 
@@ -801,6 +858,11 @@ namespace hf
 		}
 		// per vertex: its strip, how far out along it, and where it sits in the billet
 		m_bp.clear(), m_hp.clear();
+		double reachCl = girth * 1.5;
+		for (const auto& st : m_strips) {
+			reachCl = std::max(reachCl, st.r0 + st.Lr);
+		}
+		reachCl += 0.01;
 		for (const auto& p : m_parts) {
 			BladePart         bp;
 			HeadPart          hp;
@@ -833,7 +895,7 @@ namespace hf
 			// brought in to the head's own span while it's worked (kept where they are across, the height clipped), so none of
 			// the head goes missing
 			hp.CL.assign(n, 0), hp.h0 = static_cast<float>(H0), hp.h1 = static_cast<float>(H1);
-			if (!axe) {
+			{
 				for (std::size_t k = 0; k + 2 < p.idx.size(); k += 3) {
 					const std::uint32_t t3[3] = { p.idx[k], p.idx[k + 1], p.idx[k + 2] };
 					if (t3[0] >= n || t3[1] >= n || t3[2] >= n) {
@@ -843,8 +905,15 @@ namespace hf
 					if (hd == 0 || hd == 3) {
 						continue;
 					}
+					bool ok = true, any = false;  // (only within the head's own reach round the haft: nothing else is pulled in)
 					for (const auto v : t3) {
 						if (!hp.HD[v] && !inHead(p.pos[v * 3 + 1])) {
+							any = true;
+							ok = ok && std::hypot(p.pos[v * 3] - hx, p.pos[v * 3 + 2] - hz) <= reachCl;
+						}
+					}
+					for (const auto v : t3) {
+						if (any && ok && !hp.HD[v] && !inHead(p.pos[v * 3 + 1])) {
 							hp.CL[v] = 1;
 						}
 					}
@@ -858,7 +927,7 @@ namespace hf
 				}
 			}
 			bp.capAt = bp.bladeIdx.size();  // (the caps aren't counted in the normals: they're shaded as their rims)
-			HeadCaps(p.pos, bp.bladeIdx, hx, hz, (H0 + H1) / 2, girth);
+			HeadCaps(p.pos, bp.bladeIdx, hx, hz, V{ hx, (H0 + H1) / 2, hz }, girth);
 			m_bp.push_back(std::move(bp));
 			m_hp.push_back(std::move(hp));
 		}
@@ -1531,7 +1600,7 @@ namespace hf
 		const V Zv = (kUp - Y * Y.y).Normalized(), X = Y.Cross(Zv);
 		Pose    r;
 		r.q = m_head ? QHead(m_strips[0], Zv.Cross(Y), Y, Zv) : Basis(X, Y, Zv);  // a head: top first, held by the eye, its face up
-		V grip{ 0.26, 1.0, -1.38 };  // held up off the coal bed: it lies in the embers, not through them
+		V grip{ 0.26, 0.94, -1.38 };  // down in the embers (not on top of them), still off the coal bed under them
 		r.s = m_hs;  // shown larger in the fire, to read at the forge's distance
 		grip += Y * m_slide;  // held deeper in the coals, drawn back a little, or slid out over the rim
 		r.p = grip - r.q.Rotate(GripLocal(0.01)) * r.s;
