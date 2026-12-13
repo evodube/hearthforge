@@ -1608,7 +1608,7 @@ namespace hf
 		// laid down into the coals: its lowest point set just into the bed's top, whatever its shape (a head's held high by
 		// the eye), no further than the tongs can go and still clear the forge's rim, and as far as it's in the fire (drawn
 		// out over the rim, it rises with the tongs as it was)
-		constexpr double kCoalTop = 0.43, kCoalDrop = 0.14;
+		constexpr double kCoalTop = 0.43, kCoalDrop = 0.14, kCoalSink = 0.07;
 		double           low = 1e9;
 		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
 			for (const auto i : drawnIdx(pi)) {
@@ -1616,11 +1616,13 @@ namespace hf
 			}
 		}
 		const double out = SlideOut(), inFire = Clamp((m_slide - out * 0.45) / (kSlideRest - out * 0.45), 0, 1);
+		// (pushed deeper, it sinks on down into them: the slide's a push into the bed, not along over its top)
+		const double deep = Clamp((m_slide - kSlideRest) / (kSlideDeep - kSlideRest), 0, 1);
 		if (low < 1e8) {
-			r.p.y += std::max(kCoalTop - low, -kCoalDrop) * inFire;
+			r.p.y += std::max(kCoalTop - kCoalSink * deep - low, -kCoalDrop) * inFire;
 		}
-		// and never into the forge's stones: the work and the tongs (their jaws to the ends of their handles) kept clear of
-		// them, drawn back out of the fire as far as that takes (12 cm at most), and lifted for whatever's left
+		// and never into the forge's stones: the work and the tongs (their jaws to the ends of their handles) lifted clear
+		// of them
 		std::vector<V> pts;
 		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
 			const auto& ix = drawnIdx(pi);
@@ -1644,15 +1646,7 @@ namespace hf
 			}
 			return lift;
 		};
-		double back = 0, lift = need(0);
-		for (double d = 0.02; lift > 0.005 && d <= 0.12 + 1e-9; d += 0.02) {
-			const double l = need(d);
-			if (l < lift - 1e-4) {
-				back = d, lift = l;
-			}
-		}
-		r.p = r.p - Y * back;
-		r.p.y += lift;
+		r.p.y += need(0);  // (lifted only: drawn back, it fought the push deeper and poked at the coals)
 		return r;
 	}
 	Pose Forge::PoseAnvil()  // flat on the face, along the anvil, the mark under the hammer
