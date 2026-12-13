@@ -641,7 +641,29 @@ namespace he
 						gw = w[i], g = static_cast<int>(i);
 					}
 				}
-				if (ys[g] > (y0 + y1) / 2) {  // the guard at the top: turn it so the tip is +y
+				// which end's the blade: the flat one (a blade's much thinner than it's wide; a grip's round, a pommel's a lump),
+				// over the outer third of each end; only where that doesn't tell (both alike), the guard: the widest point, the
+				// blade on the far side of it from the end it's nearer (a knife's guard can sit near the middle, so it's last)
+				auto flat = [&](double a, double b) {
+					double s = 0;
+					int    n = 0;
+					for (std::size_t i = 0; i < ys.size(); ++i) {
+						if (ys[i] < a || ys[i] > b || !Ok(w[i]) || w[i] <= 0) {
+							continue;
+						}
+						const double t = Thickness(c, ys[i]);
+						if (Ok(t)) {
+							s += t / w[i], ++n;
+						}
+					}
+					return n ? s / n : kNaN;
+				};
+				const double fLo = flat(y0, y0 + L / 3), fHi = flat(y1 - L / 3, y1);
+				if (Ok(fLo) && Ok(fHi) && std::min(fLo, fHi) < 0.7 && std::max(fLo, fHi) > std::min(fLo, fHi) * 1.4) {
+					if (fLo < fHi) {  // the flat end at the bottom: turn it so the tip is +y
+						FlipXY(R);
+					}
+				} else if (ys[g] > (y0 + y1) / 2) {  // the guard at the top: turn it so the tip is +y
 					FlipXY(R);
 				}
 			}
@@ -705,6 +727,35 @@ namespace he
 			return out;
 		}
 		out.y0 = r.y0 * kUnit, out.y1 = r.y1 * kUnit, out.zc = r.zc * kUnit;
+		out.foot = out.y0;
+		if (!axe) {  // the blade's foot: walked down from where it's sharp while it stays a flat blade no wider than itself
+			std::vector<double> ws, fs;
+			for (int i = 0; i <= 20; ++i) {
+				const double y = r.y0 + (r.y1 - r.y0) * (0.1 + 0.6 * i / 20.0);
+				const auto   sc = Section(c, y);
+				const double t = Thickness(c, y);
+				if (Ok(sc.first) && sc.second > sc.first) {
+					ws.push_back(sc.second - sc.first);
+					if (Ok(t)) {
+						fs.push_back(t / (sc.second - sc.first));
+					}
+				}
+			}
+			const double flatMax = fs.empty() ? 0.45 : std::clamp(Percentile(fs, 50) * 1.8, 0.2, 0.45);  // as flat as the blade, near enough
+			if (!ws.empty()) {
+				const double bw = Percentile(ws, 50), step = (c.ymax() - c.ymin()) / 240;
+				double       foot = r.y0;
+				for (double y = r.y0 - step; y > c.ymin(); y -= step) {
+					const auto   sc = Section(c, y);
+					const double w = sc.second - sc.first, t = Thickness(c, y);
+					if (!Ok(sc.first) || !Ok(t) || w <= 0 || t / w > flatMax || w > bw * 1.6 || w < bw * 0.45) {
+						break;  // a guard, a grip, a collar: the blade stops
+					}
+					foot = y;
+				}
+				out.foot = foot * kUnit;
+			}
+		}
 		for (std::size_t e = 0; e < r.x.size(); ++e) {
 			BladeShape::Edge ed;
 			ed.sign = r.sign[e];

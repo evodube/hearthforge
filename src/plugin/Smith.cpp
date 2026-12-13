@@ -405,7 +405,7 @@ namespace Smith
 				}
 				pt.idx = b.idx;
 			}
-			ok = axe || blunt ? g_work->BuildHead(std::move(parts), head, g_job.metal) : g_work->BuildBlade(std::move(parts), shape.y0, shape.y1, shape.zc, g_job.metal);
+			ok = axe || blunt ? g_work->BuildHead(std::move(parts), head, g_job.metal) : g_work->BuildBlade(std::move(parts), std::min(shape.foot, shape.y0), shape.y1, shape.zc, g_job.metal);  // (from its foot: the whole blade, not just its sharp stretch)
 		
 			if (!ok) {
 				Fail("found nothing to forge on this item's mesh");

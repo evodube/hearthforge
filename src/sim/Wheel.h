@@ -75,6 +75,7 @@ namespace he
 		Kind   kind = Kind::Sword;
 		double ideal = 20.0;  // degrees
 		double y0 = 0.0, y1 = 1.0, zc = 0.0;  // the sharpened stretch along the blade's long axis (metres, canonical)
+		double foot = 0.0;  // where its flat steel starts, down from y0 past any unsharpened stretch to the guard or the grip (metres, canonical; <= y0)
 		struct Edge
 		{
 			int    sign = 1;  // +x or -x

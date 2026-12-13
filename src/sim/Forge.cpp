@@ -1,6 +1,7 @@
 // Hearthforge - forge by hand at Skyrim's forge.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Forge.h"
+#include "ForgeStones.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1600,7 +1601,7 @@ namespace hf
 		const V Zv = (kUp - Y * Y.y).Normalized(), X = Y.Cross(Zv);
 		Pose    r;
 		r.q = m_head ? QHead(m_strips[0], Zv.Cross(Y), Y, Zv) : Basis(X, Y, Zv);  // a head: top first, held by the eye, its face up
-		V grip{ 0.24, 0.94, -1.48 };  // where the tongs come over the rim (the work's then laid down into the coals)
+		V grip{ 0.2, 0.76, -1.7 };  // the tongs reaching over the rim and into the pit (the work's then laid down into the coals)
 		r.s = m_hs;  // shown larger in the fire, to read at the forge's distance
 		grip += Y * m_slide;  // held deeper in the coals, drawn back a little, or slid out over the rim
 		r.p = grip - r.q.Rotate(GripLocal(0.01)) * r.s;
@@ -1618,6 +1619,40 @@ namespace hf
 		if (low < 1e8) {
 			r.p.y += std::max(kCoalTop - low, -kCoalDrop) * inFire;
 		}
+		// and never into the forge's stones: the work and the tongs (their jaws to the ends of their handles) kept clear of
+		// them, drawn back out of the fire as far as that takes (12 cm at most), and lifted for whatever's left
+		std::vector<V> pts;
+		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
+			const auto& ix = drawnIdx(pi);
+			for (std::size_t k = 0; k < ix.size(); k += 3) {
+				const auto i = ix[k];
+				pts.push_back(r.p + r.q.Rotate(V{ m_now[pi][i * 3], m_now[pi][i * 3 + 1], m_now[pi][i * 3 + 2] }) * r.s);
+			}
+		}
+		const V g = r.p + r.q.Rotate(GripLocal(0.02)) * r.s, along = r.q.Rotate(V{ 0, -1, 0 });
+		for (double k = -0.04; k <= 0.62; k += 0.02) {
+			pts.push_back(g + along * (k * r.s) - V{ 0, 0.015 * r.s, 0 });
+		}
+		const auto need = [&](double d) {
+			double lift = 0;
+			for (const auto& t : pts) {
+				const V      at = t - Y * d;
+				const double h = StoneHeight(at.x, at.z);
+				if (h > 0) {
+					lift = std::max(lift, h + 0.012 - at.y);
+				}
+			}
+			return lift;
+		};
+		double back = 0, lift = need(0);
+		for (double d = 0.02; lift > 0.005 && d <= 0.12 + 1e-9; d += 0.02) {
+			const double l = need(d);
+			if (l < lift - 1e-4) {
+				back = d, lift = l;
+			}
+		}
+		r.p = r.p - Y * back;
+		r.p.y += lift;
 		return r;
 	}
 	Pose Forge::PoseAnvil()  // flat on the face, along the anvil, the mark under the hammer
