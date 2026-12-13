@@ -722,32 +722,35 @@ namespace Overlay
 	bool GameCursorShown() { return g_gameCur.load(); }
 	void HideGameCursor(bool a_hide)
 	{
-		// the game's cursor menu turned off (its count, as the game does it, and its movie), so only ours shows; back on, where
-		// ours is. Done on the game's own thread; asked again every so often until it's so (the game can show it again itself)
+		// The game's cursor made see-through (its movie's root faded right out), not turned off: the game keeps showing it
+		// itself, so turning it off was a fight it won every few frames (the flicker). Faded, it's up as far as the game knows,
+		// moving as always, and nothing shows. Back to full at the cards, where ours was. Done on the game's own thread, when it
+		// changes, and again now and then (in case the movie was made anew)
 		static std::atomic<int>    s_applied{ -1 };  // -1 unknown, 0 shown, 1 hidden
 		static std::atomic<double> s_askedAt{ -1e9 };
 		const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-		// (while it's to be hidden and the game has shown it again, at once: it's not left up to blink)
-		const bool   off = s_applied.load() == 1 && !g_gameCur.load();
-		if ((a_hide ? off : s_applied.load() != 1) || now - s_askedAt.load() < (a_hide && s_applied.load() == 1 ? 0.0 : 0.3)) {
+		const int    want = a_hide ? 1 : 0;
+		if (s_applied.load() == want && (!a_hide || now - s_askedAt.load() < 0.5)) {
 			return;
 		}
+		const bool changed = s_applied.load() != want;
 		s_askedAt = now;
+		s_applied = want;
 		const float x = g_mx.load(), y = g_my.load(), w = g_screenW.load(), h = g_screenH.load();
-		auto apply = [a_hide, x, y, w, h]() {
+		auto apply = [a_hide, changed, x, y, w, h]() {
 			auto* ui = RE::UI::GetSingleton();
-			auto* mc = RE::MenuCursor::GetSingleton();
 			if (!a_hide && w > 1.0f && h > 1.0f) {
 				WriteGameCursor(w, h, x, y);
 			}
-			if (mc && s_applied.load() != (a_hide ? 1 : 0)) {
-				mc->SetCursorVisibility(!a_hide);
-			}
 			if (auto m = ui ? ui->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr; m && m->uiMovie) {
-				m->uiMovie->SetVisible(!a_hide);
+				m->uiMovie->SetVariable("_root._alpha", RE::GFxValue(a_hide ? 0.0 : 100.0));
+				if (!a_hide) {
+					m->uiMovie->SetVisible(true);
+				}
 			}
-			s_applied = a_hide ? 1 : 0;
-			spdlog::info("Game cursor {}", a_hide ? "hidden: the forge's ring is the pointer" : "shown again");
+			if (changed) {
+				spdlog::info("Game cursor {}", a_hide ? "faded out: the forge's ring is the pointer" : "back to full");
+			}
 		};
 		if (auto* task = SKSE::GetTaskInterface()) {
 			task->AddUITask(apply);
@@ -755,7 +758,6 @@ namespace Overlay
 			apply();
 		}
 	}
-
 
 	float SecondsSinceDrawn()
 	{
