@@ -354,9 +354,6 @@ void Mark()
 // ---- the pointer: a ring that fills as the hammer comes up (at the anvil), plain otherwise
 void Crosshair()
 {
-	if (Overlay::GameCursorShown()) {
-		return;
-	}
 	float mx = 0, my = 0;
 	Overlay::MousePos(mx, my);
 	auto*       dl = ImGui::GetForegroundDrawList();
@@ -613,6 +610,8 @@ void DrawAll()
 		break;
 	}
 	// while it's worked, the preview's ring (the game's cursor hidden); the cards, the game's own cursor (or ours with a controller)
+	// (the ring drawn all the while it's worked, steady, whatever the game's cursor is doing; and never ImGui's own arrow, which
+	// it would draw too, over ours: we draw every pointer ourselves)
 	const bool working = g_phase == Phase::Working && !g_confirm;
 	Overlay::HideGameCursor(working);
 	if (working) {
@@ -620,4 +619,5 @@ void DrawAll()
 	} else if (!Overlay::GameCursorShown()) {
 		Ui::Cursor();
 	}
+	ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 }

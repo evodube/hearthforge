@@ -727,8 +727,9 @@ namespace Overlay
 		static std::atomic<int>    s_applied{ -1 };  // -1 unknown, 0 shown, 1 hidden
 		static std::atomic<double> s_askedAt{ -1e9 };
 		const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		// (while it's to be hidden and the game has shown it again, at once: it's not left up to blink)
 		const bool   off = s_applied.load() == 1 && !g_gameCur.load();
-		if ((a_hide ? off : s_applied.load() != 1) || now - s_askedAt.load() < 0.3) {
+		if ((a_hide ? off : s_applied.load() != 1) || now - s_askedAt.load() < (a_hide && s_applied.load() == 1 ? 0.0 : 0.3)) {
 			return;
 		}
 		s_askedAt = now;
