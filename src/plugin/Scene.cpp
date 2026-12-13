@@ -476,6 +476,44 @@ namespace Scene
 			a_scale = a_geo.scale / rs;
 		}
 
+		// A geometry's place in its prop's root, from the local transforms on the way down to it (the shape's own included: a
+		// model can turn its shape inside its node, as some weapon replacers do). Not from the world transforms: on the frame a
+		// model's just been put in they can still be the identity, and a turned shape then reads lying on its side. (If it's
+		// not under the root after all, from the world transforms as before)
+		void RelativeOf(RE::NiAVObject* a_root, RE::NiAVObject* a_geo, float (&a_rot)[9], float (&a_pos)[3], float& a_scale)
+		{
+			RE::NiMatrix3 R;
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					R.entry[i][j] = i == j ? 1.0f : 0.0f;
+				}
+			}
+			RE::NiPoint3  T{};
+			float         S = 1.0f;
+			bool          under = false;
+			for (auto* o = a_geo; o; o = o->parent) {
+				if (o == a_root) {
+					under = true;
+					break;
+				}
+				const auto& l = o->local;  // this one's local, put before what's below it: x' = l.R (l.s x) + l.t
+				T = l.rotate * (T * l.scale) + l.translate;
+				R = l.rotate * R;
+				S = l.scale * S;
+			}
+			if (!under) {
+				Relative(a_root->world, a_geo->world, a_rot, a_pos, a_scale);
+				return;
+			}
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					a_rot[i * 3 + j] = R.entry[i][j];
+				}
+			}
+			a_pos[0] = T.x, a_pos[1] = T.y, a_pos[2] = T.z;
+			a_scale = S;
+		}
+
 		// Collects a prop's measured geometries into its own-space bounds, once every one is in
 		// A shape's buffers: its own, or for a skinned one (some of the game's meat) its skin partition's - drawn as
 		// it was modelled, unposed
@@ -2094,7 +2132,7 @@ namespace Scene
 					}
 					ms.full = (fl & 0x400) != 0 || next >= 16;
 				}
-				Relative(p.node->world, a_geo->world, ms.rel, ms.relPos, ms.relScale);
+				RelativeOf(p.node.get(), a_geo, ms.rel, ms.relPos, ms.relScale);
 				ms.gid = (reinterpret_cast<std::uint64_t>(bufs.vb) ^ (static_cast<std::uint64_t>(bufs.vertexCount) << 48) ^ (bufs.desc * 0x9E3779B97F4A7C15ull)) + 0x3F0E;
 				Render3D::RequestGeometry(ms.gid, bufs.vb, bufs.ib, bufs.desc, bufs.vertexCount, bufs.indexCount);
 				p.morphs.push_back(std::move(ms));

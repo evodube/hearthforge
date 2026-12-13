@@ -829,9 +829,31 @@ namespace hf
 				hp.YB[v] = static_cast<float>(st.wc0 + Clamp((y - wcU) / hwS, -1, 1) * HeadHb(st, u, s));
 				hp.TB[v] = static_cast<float>(st.tc0 + Clamp((t - tcU) / htF, -1, 1) * HeadTb(st, u, f));
 			}
+			// a mace's or warhammer's long triangles that run from the head on down (or up) past it: their ends outside it
+			// brought in to the head's own span while it's worked (kept where they are across, the height clipped), so none of
+			// the head goes missing
+			hp.CL.assign(n, 0), hp.h0 = static_cast<float>(H0), hp.h1 = static_cast<float>(H1);
+			if (!axe) {
+				for (std::size_t k = 0; k + 2 < p.idx.size(); k += 3) {
+					const std::uint32_t t3[3] = { p.idx[k], p.idx[k + 1], p.idx[k + 2] };
+					if (t3[0] >= n || t3[1] >= n || t3[2] >= n) {
+						continue;
+					}
+					const int hd = hp.HD[t3[0]] + hp.HD[t3[1]] + hp.HD[t3[2]];
+					if (hd == 0 || hd == 3) {
+						continue;
+					}
+					for (const auto v : t3) {
+						if (!hp.HD[v] && !inHead(p.pos[v * 3 + 1])) {
+							hp.CL[v] = 1;
+						}
+					}
+				}
+			}
 			for (std::size_t k = 0; k + 2 < p.idx.size(); k += 3) {
 				const auto a = p.idx[k], b = p.idx[k + 1], c = p.idx[k + 2];
-				if (a < n && b < n && c < n && hp.HD[a] && hp.HD[b] && hp.HD[c]) {
+				const auto w = [&](std::uint32_t v) { return hp.HD[v] || hp.CL[v]; };
+				if (a < n && b < n && c < n && w(a) && w(b) && w(c)) {
 					bp.bladeIdx.insert(bp.bladeIdx.end(), { a, b, c });
 				}
 			}
@@ -948,6 +970,9 @@ namespace hf
 				const int         k = P.K[v];
 				if (k < 0) {
 					a[o] = orig[o], a[o + 1] = orig[o + 1], a[o + 2] = orig[o + 2];
+					if (P.CL[v] && m_polish < 1) {
+						a[o + 1] = std::clamp(orig[o + 1], P.h0, P.h1);  // (clipped to the head's span while it's worked)
+					}
 					continue;
 				}
 				const auto&  st = m_strips[k];
@@ -963,7 +988,7 @@ namespace hf
 				}
 				root /= std::max<std::size_t>(1, m_strips.size());
 				for (std::size_t v = 0; v < P.K.size(); ++v) {
-					if (!P.HD[v]) {
+					if (!P.HD[v] && !P.CL[v]) {
 						continue;
 					}
 					const double g = IngotG(P.K[v] >= 0 ? HDraw(m_strips[P.K[v]], P.U[v]) : root);
@@ -1147,7 +1172,7 @@ namespace hf
 	void Forge::MakeIngot()  // from the billet as it is now (nothing drawn yet): its box, made a bar with a sloped top
 	{
 		double lo[3] = { 1e9, 1e9, 1e9 }, hi[3] = { -1e9, -1e9, -1e9 };
-		const auto work = [&](std::size_t pi, std::size_t v) { return m_head ? m_hp[pi].HD[v] != 0 : m_bp[pi].bl[v] != 0; };
+		const auto work = [&](std::size_t pi, std::size_t v) { return m_head ? (m_hp[pi].HD[v] || m_hp[pi].CL[v]) : m_bp[pi].bl[v] != 0; };
 		for (std::size_t pi = 0; pi < m_now.size(); ++pi) {
 			for (std::size_t v = 0; v < m_now[pi].size() / 3; ++v) {
 				if (work(pi, v)) {

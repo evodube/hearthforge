@@ -399,8 +399,9 @@ namespace hf
 		struct HeadPart
 		{
 			std::vector<std::int8_t>  K, SF;
-			std::vector<std::uint8_t> HD;
+			std::vector<std::uint8_t> HD, CL;  // in the head; a long triangle's end outside it, clipped in to it while it's worked
 			std::vector<float>        U, Y0, T0, YB, TB;
+			float                     h0 = 0, h1 = 0;
 		};
 		std::vector<HeadPart>           m_hp;
 		double                          m_hx = 0, m_hz = 0, m_haftR = 0, m_r0 = 0, m_eyeLo = 0, m_yMax = 0, m_hLf = 0.45, m_anvilAt = 0;
