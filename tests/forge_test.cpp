@@ -96,7 +96,8 @@ namespace
 			std::string fam;
 			int         n = 0;
 			h >> fam >> a_head->y0 >> a_head->y1 >> a_head->haftR >> n;
-			a_head->family = fam == "mace" ? HeadSpec::Family::Mace : fam == "hammer" ? HeadSpec::Family::Hammer : HeadSpec::Family::Axe;
+			a_head->family = fam == "mace" || fam == "pick" ? HeadSpec::Family::Mace : fam == "hammer" ? HeadSpec::Family::Hammer : HeadSpec::Family::Axe;
+			a_head->pick = fam == "pick";
 			for (int i = 0; i < n; ++i) {
 				double a = 0;
 				h >> a;

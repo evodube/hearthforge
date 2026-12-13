@@ -14,7 +14,7 @@ std::string WorkNoun()
 		return Tr("blade");
 	}
 	switch (g_work->family()) {
-	case hf::HeadSpec::Family::Mace: return Tr("mace");
+	case hf::HeadSpec::Family::Mace: return g_work->pick() ? Tr("pick") : Tr("mace");
 	case hf::HeadSpec::Family::Hammer: return Tr("warhammer");
 	default: return Tr("axe");
 	}

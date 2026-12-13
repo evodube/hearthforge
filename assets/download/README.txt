@@ -4,7 +4,7 @@ Hearthforge - forge by hand at Skyrim's forge (SE, AE, 1.7 and GOG)
 Needs: SKSE64, Address Library for SKSE Plugins. Optional: SKSE Menu Framework (in-game settings).
 Enable Hearthforge.esp (a light plugin: it holds the named weapons your hand-forged work becomes).
 
-Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace or warhammer) in the
+Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace, warhammer or pick) in the
 game's own menu and craft it.
 Then:
   - Quick: the game's own weapon, as it is.

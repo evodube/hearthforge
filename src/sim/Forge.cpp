@@ -356,7 +356,7 @@ namespace hf
 				reach = std::max(reach, st.r0 + st.Lr);
 				edged += st.edged ? 1 : 0;
 			}
-			const char* fam = m_family == HeadSpec::Family::Mace ? "mace" : m_family == HeadSpec::Family::Hammer ? "warhammer" : "axe";
+			const char* fam = m_pick ? "pick" : m_family == HeadSpec::Family::Mace ? "mace" : m_family == HeadSpec::Family::Hammer ? "warhammer" : "axe";
 			std::snprintf(b, sizeof(b), "%s head: %zu shapes, %zu vertices; %.0f cm along the haft (the eye from %.0f), %.0f cm out from it; %zu ways out (%d edged), haft %.1f cm; %d marks to draw out; %s, working heat %.2f-%.2f",
 				fam, m_parts.size(), nv, (m_y1 - m_y0) * 100, m_eyeLo * 100, reach * 100, m_strips.size(), edged, m_haftR * 200, m_S, m_metal.name.c_str(), m_metal.lo, m_metal.hi);
 			return b;
@@ -382,10 +382,11 @@ namespace hf
 	{
 		constexpr int    kHNB = 16;    // sections along each strip
 		constexpr double kAnvilEdge = 0.17;  // the face's half-width: an eye hangs past its near edge
-		const PassDef    kHeadPasses[3][3] = {
+		const PassDef    kHeadPasses[4][3] = {
             { { "draw", "Draw out the bit", 0 }, { "bev", "Thin the bit", 1 }, { "bev", "Turn it over: thin the other face", -1 } },
             { { "draw", "Draw out the head", 0 }, { "bev", "Square the head", 1 }, { "bev", "Turn it over: square the other side", -1 } },
-            { { "draw", "Draw out the flanges", 0 }, { "bev", "True the flanges", 1 }, { "bev", "Turn it over: true the other side", -1 } }
+            { { "draw", "Draw out the flanges", 0 }, { "bev", "True the flanges", 1 }, { "bev", "Turn it over: true the other side", -1 } },
+            { { "draw", "Draw out the spikes", 0 }, { "bev", "True the spikes", 1 }, { "bev", "Turn it over: true the other side", -1 } }
 		};
 		const char* kVerdictHead[5] = { "Cold-shut and lumpy. It will hold together, mostly.", "An honest head, as any smith would make it.",
 			"Even and true, and it rings when you tap it.", "Clean faces, a tight grain: a smith would pay for this.",
@@ -586,7 +587,7 @@ namespace hf
 	{
 		m_metal = a_metal;
 		m_parts = std::move(a_parts);
-		m_head = true, m_family = a_spec.family, m_uJ = 0;
+		m_head = true, m_family = a_spec.family, m_pick = a_spec.pick && a_spec.family == HeadSpec::Family::Mace, m_uJ = 0;
 		if (m_parts.empty()) {
 			return false;
 		}
@@ -688,7 +689,7 @@ namespace hf
 					dirs.push_back({ a, true });
 				}
 			}
-			if (dirs.size() < 3) {
+			if (dirs.size() < 3 && !(m_pick && !dirs.empty())) {  // (a pick keeps its one or two)
 				dirs.clear();
 				for (int i = 0; i < 4; ++i) {
 					dirs.push_back({ i * kPi / 2, true });
@@ -1339,7 +1340,7 @@ namespace hf
 	const char* Forge::passName(int a_k) const
 	{
 		const int k = std::clamp(a_k, 0, 2);
-		return m_head ? kHeadPasses[static_cast<int>(m_family)][k].name : kBladePasses[k].name;
+		return m_head ? kHeadPasses[m_pick ? 3 : static_cast<int>(m_family)][k].name : kBladePasses[k].name;
 	}
 
 	// ------------------------------------------------------------------ the work's vertices now
@@ -2211,7 +2212,7 @@ namespace hf
 			return;
 		}
 		static constexpr double kBase[4] = { 0.5, 0.36, 0.18, 0.12 };
-		const bool   mace = m_head && m_family == HeadSpec::Family::Mace;
+		const bool   mace = m_head && m_family == HeadSpec::Family::Mace && !m_pick;  // (a pick's two spikes: as a blade's blows)
 		const double base = kBase[q] / (m_pass == 0 ? (mace ? kMaceDrawBlows : kDrawBlows) : 1) * (m_pass > 0 && mace ? 2 : 1), lo = m_metal.lo;  // (a mace's flanges drawn and trued in fewer blows)
 		const int    bi = CurMark();
 		auto&        arr = PassArr(m_pass);

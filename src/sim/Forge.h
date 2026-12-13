@@ -145,6 +145,7 @@ namespace hf
 		double              haftR = 0;       // a mace's or warhammer's haft (an axe's is read from its mesh)
 		std::vector<int>    bits;            // an axe: the ways its bits face (x: -1, +1)
 		std::vector<double> flanges;         // a mace: its flanges' ways round the haft (radians in x-z: atan2(z, x))
+		bool                pick = false;    // a pick (a war pick, a pickaxe): worked as a mace whose flanges are its one or two spikes
 	};
 
 	struct Card
@@ -183,6 +184,7 @@ namespace hf
 		bool BuildHead(std::vector<Part> a_parts, const HeadSpec& a_spec, const Metal& a_metal);
 		bool head() const { return m_head; }
 		HeadSpec::Family family() const { return m_family; }
+		bool             pick() const { return m_pick; }
 		void Start();  // By Hand: to the fire
 
 		// every frame: the pointer (pixels) and what's held (the left button, the controller's trigger)
@@ -394,6 +396,7 @@ namespace hf
 		// head
 		bool                            m_head = false;
 		HeadSpec::Family                m_family = HeadSpec::Family::Axe;
+		bool                            m_pick = false;  // a pick: its spikes, as a mace's flanges
 		std::vector<Strip>              m_strips;
 		std::vector<MarkRef>            m_mk;
 		struct HeadPart

@@ -367,11 +367,25 @@ namespace Smith
 			} else {
 				shape = he::DetectBlade(m, g_job.kind, fr, &log);
 				spdlog::info("{}: {}", g_job.name, log);
-				if (axe) {
-					if (shape.decision == "skip" || shape.edges.empty()) {
-						Fail("found no bit on this axe's mesh");
+				if (axe && (shape.decision == "skip" || shape.edges.empty())) {
+					// no bit along the head: a pick (a war pick, a pickaxe), its spikes out from the haft as a mace's flanges
+					he::Frame   pf;
+					std::string plog;
+					const auto  b = he::DetectBlunt(m, K::Mace, pf, &plog);
+					spdlog::info("{}: as a pick: {}", g_job.name, plog);
+					head.family = hf::HeadSpec::Family::Mace, head.pick = true, head.y0 = b.hy0, head.y1 = b.hy1, head.haftR = b.haftR;
+					for (const auto& f : b.faces) {
+						if (f.type == "flange") {
+							head.flanges.push_back(std::atan2(f.n[2], f.n[0]));
+						}
+					}
+					if (b.hy1 - b.hy0 < 0.02 || head.flanges.empty() || head.flanges.size() > 2) {
+						Fail("found no bit on this axe's mesh, nor a pick's spikes");
 						return;
 					}
+					fr = pf;
+					std::copy(std::begin(b.origin), std::end(b.origin), origin);
+				} else if (axe) {
 					head.family = hf::HeadSpec::Family::Axe, head.y0 = shape.y0, head.y1 = shape.y1;
 					for (const auto& e : shape.edges) {
 						head.bits.push_back(e.sign);

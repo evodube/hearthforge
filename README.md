@@ -3,7 +3,7 @@
 Forge by hand at Skyrim's forge, in SE, AE, 1.7 and GOG (one DLL). A sibling of Hearthedging and Hearthenchant: the
 same renderer, overlay and input, and the game's own forge, anvil, tools, items and sounds.
 
-Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace or warhammer) in the
+Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace, warhammer or pick) in the
 game's own menu and craft it.
 Then choose **Quick** (the game's own weapon, as it is) or **Forge by Hand**, which takes it to the smithy: the game's own forge marker (the forge, its bellows,
 the anvil and the trough), in a yard of Whiterun's walls under the sky at the game's hour.
@@ -17,7 +17,7 @@ A blade (sword, dagger, greatsword) starts as a billet of its own steel: draw it
 bevel the other, then quench it at a cherry red in the trough (edge first, up and down, drawn out as the hissing dies).
 
 A head (war axe, battleaxe, mace, warhammer) starts gathered round its eye: short, as tall and as thick as the eye. Each
-way it reaches out from the haft (an axe's bit and its poll, a warhammer's face and its back, a mace's flanges) is a
+way it reaches out from the haft (an axe's bit and its poll, a warhammer's face and its back, a mace's flanges, a pick's spikes) is a
 part of it that lies across the anvil in turn, the eye over the edge: draw them out, dress one face (an axe's bit
 thinned, a warhammer squared, a mace's flanges trued), turn it over and dress the other, then quench it (an axe edge
 first, a mace or warhammer head first). The haft is fitted at the end, as a blade's hilt is.
