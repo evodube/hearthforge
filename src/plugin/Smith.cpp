@@ -84,7 +84,7 @@ namespace Smith
 		Job                        g_job;
 		std::unique_ptr<hf::Forge> g_work;
 		hf::M3                     g_modelToLocal;  // the item's mesh (game units) to the work's frame (metres, turned)
-		bool                       g_confirm = false, g_applied = false, g_finished = false;
+		bool                       g_confirm = false, g_applied = false, g_finished = false, g_spear = false;  // (a polearm: its head worked as a blade)
 		std::string                g_resultName;
 		bool                       g_inCrafting = false;
 
@@ -345,7 +345,18 @@ namespace Smith
 			he::Frame   fr;
 			std::string log;
 			using K = he::Kind;
-			const bool   axe = g_job.kind == K::WarAxe || g_job.kind == K::Battleaxe, blunt = g_job.kind == K::Mace || g_job.kind == K::Warhammer;
+			bool         axe = g_job.kind == K::WarAxe || g_job.kind == K::Battleaxe, blunt = g_job.kind == K::Mace || g_job.kind == K::Warhammer;
+			// a polearm first, whatever the game calls it (a spear's a battleaxe in one mod, a mace in another): a long round haft
+			// with a head at its end, the head worked as a blade is
+			he::Frame      spFr;
+			std::string    spLog;
+			he::BladeShape spear = he::DetectSpear(m, spFr, &spLog);
+			g_spear = spear.decision == "spear";
+			const bool scythe = spear.decision == "scythe";  // (its blade out across the haft's end: read as a pick's one spike)
+			if (g_spear || scythe) {
+				spdlog::info("{}: {}", g_job.name, spLog);
+				axe = scythe, blunt = false;
+			}
 			hf::HeadSpec head;
 			double       origin[3]{};  // a mace's or warhammer's frame starts at its haft's foot, in the model (game units)
 			he::BladeShape shape;
@@ -364,10 +375,12 @@ namespace Smith
 					}
 				}
 				std::copy(std::begin(b.origin), std::end(b.origin), origin);
+			} else if (g_spear) {
+				shape = spear, fr = spFr;
 			} else {
 				shape = he::DetectBlade(m, g_job.kind, fr, &log);
 				spdlog::info("{}: {}", g_job.name, log);
-				if (axe && (shape.decision == "skip" || shape.edges.empty())) {
+				if (axe && (scythe || shape.decision == "skip" || shape.edges.empty())) {
 					// no bit along the head: a pick (a war pick, a pickaxe), its spikes out from the haft as a mace's flanges
 					he::Frame   pf;
 					std::string plog;

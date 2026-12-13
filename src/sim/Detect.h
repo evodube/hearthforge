@@ -33,6 +33,8 @@ namespace he
 
 	// a_kind from the game's weapon type (sword, dagger, war axe, battleaxe...). edges empty: it can't be worked here.
 	BladeShape DetectBlade(const Mesh& a_mesh, Kind a_kind, Frame& a_frame, std::string* a_log = nullptr);
+	// a polearm's head (spear, pike, glaive, halberd): decision "spear" with its span (y0..y1, foot = y0) and frame, or "skip"
+	BladeShape DetectSpear(const Mesh& a_mesh, Frame& a_frame, std::string* a_log = nullptr);
 	// maces and warhammers: the head's frame is y up the haft, x the head's long way
 	BluntShape DetectBlunt(const Mesh& a_mesh, Kind a_kind, Frame& a_frame, std::string* a_log = nullptr);
 

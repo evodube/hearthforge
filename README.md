@@ -3,7 +3,7 @@
 Forge by hand at Skyrim's forge, in SE, AE, 1.7 and GOG (one DLL). A sibling of Hearthedging and Hearthenchant: the
 same renderer, overlay and input, and the game's own forge, anvil, tools, items and sounds.
 
-Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace, warhammer or pick) in the
+Use a forge as always: pick a melee weapon (a sword, dagger, greatsword, war axe, battleaxe, mace, warhammer, pick, or a modded spear, pike, glaive, halberd or scythe) in the
 game's own menu and craft it.
 Then choose **Quick** (the game's own weapon, as it is) or **Forge by Hand**, which takes it to the smithy: the game's own forge marker (the forge, its bellows,
 the anvil and the trough), in a yard of Whiterun's walls under the sky at the game's hour.

@@ -593,6 +593,129 @@ namespace he
 		}
 	}
 
+	// A polearm's head (a spear's, a pike's, a glaive's, a halberd's): a long round haft with a head at one end much wider than it,
+	// and no longer than a little under half the whole. Found as the end that's wider, walked down from it while it stays wider
+	// than the haft (its socket's as narrow as the haft, near enough), turned so it's +y and its own flat across x. Its head is
+	// then worked as a blade is, from that foot to its tip (a halberd's bit as a blade's wide side). A head wider across than
+	// it's long is a scythe's: decision "scythe", worked as a pick's one spike.
+	BladeShape DetectSpear(const Mesh& a_mesh, Frame& a_frame, std::string* a_log)
+	{
+		BladeShape out;
+		out.decision = "skip";
+		auto log = [&](const std::string& a_s) { if (a_log) { *a_log += a_s + "\n"; } };
+		if (a_mesh.Count() < 8 || a_mesh.tri.size() < 9) {
+			return out;
+		}
+		double R[3][3];
+		Canonical(a_mesh, R);
+		Cloud        c = Transform(a_mesh, R);
+		const double y0 = c.ymin(), y1 = c.ymax(), L = y1 - y0;
+		if (L * kUnit < 1.4) {
+			return out;  // (too short for a polearm)
+		}
+		const int  N = 200;
+		const auto ys = Linspace(y0 + L * 0.002, y1 - L * 0.002, N);
+		std::vector<double> wd(N), rd;
+		for (int i = 0; i < N; ++i) {
+			const auto   sc = Section(c, ys[i]);
+			const double t = Thickness(c, ys[i]), w = Ok(sc.first) ? sc.second - sc.first : 0.0, tt = Ok(t) ? t : 0.0;
+			wd[i] = std::max(w, tt);
+			if (i >= N / 5 && i < N - N / 5 && wd[i] > 0) {
+				rd.push_back(std::min(w, tt) / wd[i]);
+			}
+		}
+		std::vector<double> mid(wd.begin() + N / 5, wd.end() - N / 5);
+		const double        hw = Percentile(mid, 50);
+		if (!Ok(hw) || hw <= 0 || rd.empty() || Percentile(rd, 50) < 0.6) {
+			return out;  // (its middle's no round haft: a blade's flat)
+		}
+		double lo = 0, hi = 0;
+		for (int i = 0; i < N / 4; ++i) {
+			lo = std::max(lo, wd[i]), hi = std::max(hi, wd[N - 1 - i]);
+		}
+		const bool top = hi >= lo;
+		if (std::max(lo, hi) < hw * 1.8) {
+			return out;  // no head wider than its haft at either end
+		}
+		// from its widest (its point narrows back to nothing past it) on in toward the haft, while it's wider than the haft
+		int m = 0;
+		for (int i = 0; i < N / 4; ++i) {
+			if (wd[top ? N - 1 - i : i] > wd[top ? N - 1 - m : m]) {
+				m = i;
+			}
+		}
+		int k = m;
+		for (int i = m; i < N; ++i) {
+			if (wd[top ? N - 1 - i : i] < hw * 1.35) {
+				break;
+			}
+			k = i;
+		}
+		const double headLen = (k + 1) * L / N;
+		double       headW = 0;
+		for (int i = 0; i <= k; ++i) {
+			headW = std::max(headW, wd[top ? N - 1 - i : i]);
+		}
+		if (headLen * kUnit >= 0.02 && headLen <= L * 0.45 && headW > headLen * 1.5) {
+			out.decision = "scythe";  // a blade out across the end of a long haft: a scythe's (read as a pick's one spike)
+			log("polearm: a blade " + std::to_string(static_cast<int>(headW * kUnit * 100)) + " cm across the haft's end: a scythe");
+			return out;
+		}
+		if (headLen * kUnit < 0.04 || headLen > L * 0.45) {
+			log("polearm: no head there (" + std::to_string(headLen * kUnit) + " m long, " + std::to_string(headW * kUnit) + " m across)");
+			return out;
+		}
+		if (!top) {
+			FlipXY(R);
+		}
+		c = Transform(a_mesh, R);
+		const double hy0 = c.ymax() - headLen, hy1 = c.ymax();
+		// its own flat across x: the head's points' main way across, turned round y onto x
+		double sxx = 0, szz = 0, sxz = 0, mx = 0, mz = 0;
+		int    n = 0;
+		for (std::size_t i = 0; i < c.n(); ++i) {
+			if (c.y[i] >= hy0) {
+				mx += c.x[i], mz += c.z[i], ++n;
+			}
+		}
+		if (n < 4) {
+			return out;
+		}
+		mx /= n, mz /= n;
+		for (std::size_t i = 0; i < c.n(); ++i) {
+			if (c.y[i] >= hy0) {
+				const double dx = c.x[i] - mx, dz = c.z[i] - mz;
+				sxx += dx * dx, szz += dz * dz, sxz += dx * dz;
+			}
+		}
+		const double th = 0.5 * std::atan2(2 * sxz, sxx - szz), cs = std::cos(th), sn = std::sin(th);
+		double       Rn[3][3];
+		for (int j = 0; j < 3; ++j) {  // x' = cos x + sin z, z' = -sin x + cos z
+			Rn[0][j] = cs * R[0][j] + sn * R[2][j];
+			Rn[1][j] = R[1][j];
+			Rn[2][j] = -sn * R[0][j] + cs * R[2][j];
+		}
+		c = Transform(a_mesh, Rn);
+		double zc = 0;
+		n = 0;
+		for (std::size_t i = 0; i < c.n(); ++i) {
+			if (c.y[i] >= hy0) {
+				zc += c.z[i], ++n;
+			}
+		}
+		a_frame.scale = kUnit;
+		for (int i = 0; i < 3; ++i) {
+			for (int j = 0; j < 3; ++j) {
+				a_frame.m[i][j] = Rn[i][j];
+			}
+		}
+		out.decision = "spear";
+		out.y0 = out.foot = hy0 * kUnit, out.y1 = hy1 * kUnit, out.zc = (n ? zc / n : 0) * kUnit;
+		log("polearm: a head " + std::to_string(static_cast<int>(headLen * kUnit * 100)) + " cm long, " + std::to_string(static_cast<int>(headW * kUnit * 100)) +
+			" cm across, on a haft " + std::to_string(static_cast<int>(hw * kUnit * 1000)) + " mm thick");
+		return out;
+	}
+
 	BladeShape DetectBlade(const Mesh& a_mesh, Kind a_kind, Frame& a_frame, std::string* a_log)
 	{
 		BladeShape out;

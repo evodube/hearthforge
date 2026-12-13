@@ -11,7 +11,7 @@ float g_cardTop = -1.0f;  // the result card's top (pixels): the blade is shown 
 std::string WorkNoun()
 {
 	if (!g_work || !g_work->head()) {
-		return Tr("blade");
+		return g_spear ? Tr("spearhead") : Tr("blade");
 	}
 	switch (g_work->family()) {
 	case hf::HeadSpec::Family::Mace: return g_work->pick() ? Tr("pick") : Tr("mace");
