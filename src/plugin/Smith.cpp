@@ -663,6 +663,24 @@ namespace Smith
 		}
 
 		// ---------------------------------------------------------------- the end: the named item
+		// experience toward the next character level for the work, by the grade (the game's own for a skill going up is the
+		// skill's new level, and the next level wants 75 + 25 x level), on top of what the Smithing it earns adds as it goes up
+		void AddLevelExperience(RE::PlayerCharacter* a_pc, int a_grade)
+		{
+			static constexpr float kByGrade[5] = { 2.0f, 5.0f, 8.0f, 12.0f, 20.0f };
+			const float            add = kByGrade[std::clamp(a_grade, 0, 4)] * Config::Get().levelXp;
+			auto*                  skills = a_pc->GetInfoRuntimeData().skills;
+			if (add <= 0.0f || !skills || !skills->data) {
+				return;
+			}
+			const bool could = skills->CanLevelUp();
+			skills->data->xp += add;
+			spdlog::info("Level experience for the work: {:.0f} ({:.0f} of {:.0f})", add, skills->data->xp, skills->data->levelThreshold);
+			if (!could && skills->CanLevelUp()) {
+				RE::SendHUDMessage::ShowHUDMessage("You can level up.");
+			}
+		}
+
 		void Apply()
 		{
 			if (g_applied || !g_work) {
@@ -682,6 +700,9 @@ namespace Smith
 					pc->AddSkillExperience(RE::ActorValue::kSmithing, use);
 					spdlog::info("Smithing experience for the work: {:.0f} (value {:.0f}, grade {})", use, value, q);
 				}
+			}
+			if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+				AddLevelExperience(pc, q);
 			}
 			if (q != 1 && got == g_job.obj && !Named::EspLoaded()) {
 				RE::SendHUDMessage::ShowHUDMessage("Hearthforge.esp isn't enabled: the game's own item is kept.");

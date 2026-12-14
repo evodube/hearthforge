@@ -30,6 +30,7 @@ namespace Config
 		float superb = 20.0f;
 		float masterwork = 25.0f;
 		float xp = 1.0f;  // Smithing experience for forging by hand, on top of the game's own for the craft (times the craft's own; 0 none)
+		float levelXp = 1.0f;  // character (level) experience for forging by hand, by the grade, times this (0 none)
 		bool  rankCap = true;  // no better than one above the smith's rank by their Smithing (Plain under 30, Fine 30, Superb 55, Masterwork 80)
 		// its name: {quality} the quality, {name} the item's own (the player's language: Hearthforge_<LANG>.txt)
 		std::string nameFormat = "{quality} {name}";

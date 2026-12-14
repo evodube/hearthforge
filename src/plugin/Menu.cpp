@@ -62,6 +62,8 @@ namespace Menu
 			Hint("The weapon's damage at each quality, on top of the game's own. Plain is the game's own weapon.");
 			Changed(UI::SliderFloat(L("Smithing experience").c_str(), &v.xp, 0.0f, 5.0f, "x%.2f"));
 			Hint("Smithing experience for forging by hand, on top of what the game gives for the craft: the craft's own times this, more for a better grade (Crude half, Plain once, Fine 1.25, Superb 1.5, Masterwork twice). 0: none.");
+			Changed(UI::SliderFloat(L("Level experience").c_str(), &v.levelXp, 0.0f, 5.0f, "x%.2f"));
+			Hint("Experience toward your next character level for forging by hand, by the grade (Crude 2, Plain 5, Fine 8, Superb 12, Masterwork 20), times this. Smithing going up still counts toward your level as in the game. 0: none.");
 			UI::SeparatorText(L("Controls and sound").c_str());
 			Changed(UI::SliderFloat(L("Mouse speed").c_str(), &v.mouseSpeed, 0.2f, 3.0f, "%.2f"));
 			Changed(UI::SliderFloat(L("Stick speed").c_str(), &v.stickSpeed, 0.2f, 3.0f, "%.2f"));
