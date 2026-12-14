@@ -60,6 +60,8 @@ namespace Menu
 			Changed(UI::SliderFloat(L("Masterwork").c_str(), &v.masterwork, 0.0f, 100.0f, "%.0f%%"));
 			Changed(UI::Checkbox(L("No better than one grade above your Smithing rank").c_str(), &v.rankCap));
 			Hint("The weapon's damage at each quality, on top of the game's own. Plain is the game's own weapon.");
+			Changed(UI::SliderFloat(L("Smithing experience").c_str(), &v.xp, 0.0f, 5.0f, "x%.2f"));
+			Hint("Smithing experience for forging by hand, on top of what the game gives for the craft: the craft's own times this, more for a better grade (Crude half, Plain once, Fine 1.25, Superb 1.5, Masterwork twice). 0: none.");
 			UI::SeparatorText(L("Controls and sound").c_str());
 			Changed(UI::SliderFloat(L("Mouse speed").c_str(), &v.mouseSpeed, 0.2f, 3.0f, "%.2f"));
 			Changed(UI::SliderFloat(L("Stick speed").c_str(), &v.stickSpeed, 0.2f, 3.0f, "%.2f"));

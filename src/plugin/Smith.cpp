@@ -672,6 +672,17 @@ namespace Smith
 			const int   q = g_work->card().qi;
 			std::string name = g_resultName;
 			auto*       got = Named::Give(g_job.obj, q, Config::Bonus(q), name);
+			// Smithing experience for the work, on top of the game's own for the craft: the craft's own (its skill use by the
+			// item's value, 3 x value^0.65 + 25) times the setting, by the grade
+			if (const float mult = Config::Get().xp; mult > 0.0f && g_job.obj) {
+				static constexpr float kByGrade[5] = { 0.5f, 1.0f, 1.25f, 1.5f, 2.0f };
+				const float value = static_cast<float>((std::max)(0, g_job.obj->GetGoldValue()));
+				const float use = (3.0f * std::pow(value, 0.65f) + 25.0f) * kByGrade[std::clamp(q, 0, 4)] * mult;
+				if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+					pc->AddSkillExperience(RE::ActorValue::kSmithing, use);
+					spdlog::info("Smithing experience for the work: {:.0f} (value {:.0f}, grade {})", use, value, q);
+				}
+			}
 			if (q != 1 && got == g_job.obj && !Named::EspLoaded()) {
 				RE::SendHUDMessage::ShowHUDMessage("Hearthforge.esp isn't enabled: the game's own item is kept.");
 			} else if (q != 1) {
