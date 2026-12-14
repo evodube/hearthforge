@@ -104,6 +104,7 @@ namespace smithy
 	};
 	const Layout     kForgeAt{ -130.0, { -12.119, 170.581, 0.0 } };
 	const Layout     kAnvilAt{ 115.0, { 77.836, 13.539, 0.0 } };
+	constexpr double kAnvilHeight = 59.25;  // the game's own anvil, its base to its face (units): the sim's anvil face is there
 	const Layout     kTroughAt{ 30.0, { 94.287, -39.32, 0.0 } };
 	constexpr double kWaterRaise = 0.104;  // metres: the trough's water up from its mesh's (16.5 units, 0.236 m) to 0.34, as the sim has it (the rim's at 0.43)
 	constexpr double kRopeDrop = 1.391;    // the rope's end, run down from where it hangs (1.39 m up) to the handle on the ground
@@ -117,6 +118,7 @@ namespace smithy
 		double                 drift[2]{};  // the water's ripples drifting
 		std::vector<Scene::Id> yard;
 		bool                   ropeDone = false;
+		bool                   anvilFit = false;  // a replacer's anvil brought to the game's own anvil's height (its face where the work lies)
 		std::vector<Scene::MorphPart> ropeBase;
 		// the forge's own animation (its fire): idle, and with the bellows worked
 		RE::NiControllerSequence* idle = nullptr;
@@ -161,10 +163,28 @@ namespace smithy
 		if (g_s.forge >= 0) {
 			Scene::LookOf(g_s.forge).gameFx = true;
 		}
-		g_s.bag = Part(kMarker, Layout{ 0.0, { 0, 0, 0 } }, { "bellows:6" });
-		g_s.top = Part(kForge, kForgeAt, { "l_accessories02:6" });
-		g_s.handle = Part(kForge, kForgeAt, { "l2_handle" });
-		g_s.rope = Part(kForge, kForgeAt, { "l2_rope" });
+		// (a forge replacer's mesh without the game's own bellows parts, by name: its bellows left as it has them, still, rather
+		// than the game's own bag and rope put beside its own)
+		bool vanillaBellows = g_s.forge >= 0;
+		if (g_s.forge >= 0) {
+			const auto names = Scene::ShapeNames(g_s.forge);
+			for (const char* want : { "bellows:6", "l_accessories02:6", "l2_handle", "l2_rope" }) {
+				if (std::none_of(names.begin(), names.end(), [&](const std::string& n) { return n.find(want) != std::string::npos; })) {
+					vanillaBellows = false;
+				}
+			}
+			if (!vanillaBellows) {
+				spdlog::info("The forge's mesh is a replacer's (no {}): its bellows are left as its own, still", "bellows:6 / l2_handle / l2_rope");
+			}
+		}
+		if (vanillaBellows) {
+			g_s.bag = Part(kMarker, Layout{ 0.0, { 0, 0, 0 } }, { "bellows:6" });
+			g_s.top = Part(kForge, kForgeAt, { "l_accessories02:6" });
+			g_s.handle = Part(kForge, kForgeAt, { "l2_handle" });
+			g_s.rope = Part(kForge, kForgeAt, { "l2_rope" });
+		} else {
+			g_s.bag = g_s.top = g_s.handle = g_s.rope = -1;
+		}
 		g_s.anvil = Piece(kAnvil, kAnvilAt, {});
 		// the trough, and its own water drawn as the preview's water: dark, nearly clear, its ripples drifting
 		g_s.trough = Piece(kTrough, kTroughAt, { "water" });
@@ -329,6 +349,19 @@ namespace smithy
 	void Animate(double a_pump)
 	{
 		const Quat fq = kForgeAt.Q();
+		// a replacer's anvil (another height than the game's own 59.25): scaled to it, so its face is where the work lies
+		if (!g_s.anvilFit && g_s.anvil >= 0) {
+			Vec3 lo, hi;
+			if (Scene::Bounds(g_s.anvil, lo, hi)) {
+				g_s.anvilFit = true;
+				const double h = hi.z - lo.z;
+				if (h > 1 && std::abs(h - kAnvilHeight) > 0.5) {
+					const double s = kAnvilHeight / h;
+					Scene::Place(g_s.anvil, kAnvilAt.at + Vec3{ 0, 0, -lo.z * s }, kAnvilAt.Q(), static_cast<float>(s));
+					spdlog::info("The anvil's mesh is a replacer's ({:.1f} high, the game's is {:.1f}): scaled by {:.2f} to fit", h, kAnvilHeight, s);
+				}
+			}
+		}
 		if (g_s.bag >= 0) {
 			// squeezed down from the ground up (its base stays on the ground), its top going down with the board on it
 			const double k = 1.0 - 0.233 * a_pump;
