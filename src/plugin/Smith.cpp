@@ -278,8 +278,12 @@ namespace Smith
 			}
 			P.item = Scene::Add(g_job.model);
 			if (P.item >= 0) {
-				// (a weapon's sheath and its blood-on-the-edge: not the steel)
-				Scene::HideShapes(P.item, { "scb", "scabbard", "edgeblood", "\\blood\\", "sheath", "swordholder" });
+				// (a weapon's sheath and its blood-on-the-edge: not the steel). The sheath by the game's own name for it only, Scb
+				// (the shape or a node over it: what the game hides when the weapon's drawn, so anything else is in the hand):
+				// "sheath" or "scabbard" in a name or texture also caught the blade itself (Immersive Weapons' katanas, tantos
+				// and wakizashis are named "Material.000001_sheath_dae.dds", so nothing was left to forge) and Reforging's grip
+				// wraps (the iron scabbard's leather)
+				Scene::HideShapes(P.item, { "scb", "edgeblood", "\\blood\\" });
 				Scene::Place(P.item, {}, Quat{}, 1.0f);
 				Scene::Hide(P.item, true);
 			}
