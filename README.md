@@ -23,10 +23,12 @@ thinned, a warhammer squared, a mace's flanges trued), turn it over and dress th
 first, a mace or warhammer head first). The haft is fitted at the end, as a blade's hilt is.
 
 The **Overall** grades it: Crude (under 45%) 10% less damage than the game's, Plain the game's own weapon, Fine (70%)
-+10%, Superb (85%) +20%, Masterwork (94%) +25%. A graded weapon becomes a named weapon ("Masterwork Steel Sword"): one of
-the 512 empty weapons in `Hearthforge.esp`, made a copy of the game's weapon with its damage and worth by the grade, and
-kept in the SKSE co-save as what it was made from. Each has its own tempering recipe, filled from the game weapon's own,
-so it improves at the grindstone as that does.
++10%, Superb (85%) +20%, Masterwork (94%) +25%. By default a graded weapon stays the game's own weapon, tempered to its
+grade's bonus and renamed ("Masterwork Steel Sword"), so OAR movesets and other mods that look for that weapon still know
+it; a Crude piece comes out plain, as tempering can't go below the game's own. With `Tempered = 0` it becomes a named
+weapon instead: one of the 512 empty weapons in `Hearthforge.esp`, made a copy of the game's weapon with its damage and
+worth by the grade, and kept in the SKSE co-save as what it was made from. Each has its own tempering recipe, filled from
+the game weapon's own, so it improves at the grindstone as that does.
 
 ## Read from the item
 

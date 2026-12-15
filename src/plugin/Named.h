@@ -13,6 +13,9 @@ namespace Named
 	// The game item just made (in the player's pack): swapped for the named one of this quality (0 Crude .. 4
 	// Masterwork; Plain keeps the game's). a_name: what it's called now. Returns what the player has.
 	RE::TESBoundObject* Give(RE::TESBoundObject* a_plain, int a_quality, float a_bonusPct, std::string& a_name);
+	// The game item just made: kept as the game's own, one of them tempered to this bonus (its health: the game adds
+	// kDamagePerHealth damage per 1.0 over 1.0) and renamed a_name. Crude and Plain: left as they are. Returns it.
+	RE::TESBoundObject* Temper(RE::TESBoundObject* a_plain, int a_quality, float a_bonusPct, std::string& a_name);
 	// what the weapon would be at a bonus: its damage
 	double StatOf(RE::TESBoundObject* a_item);
 	double StatAt(RE::TESBoundObject* a_item, float a_bonusPct);

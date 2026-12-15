@@ -58,7 +58,7 @@ namespace Config
 	{
 		const auto& v = g_values;
 		switch (a_q) {
-		case 0: return v.crude;
+		case 0: return v.tempered ? 0.0f : v.crude;  // (tempering can't go below the game's own: a Crude piece is the plain weapon)
 		case 2: return v.fine;
 		case 3: return v.superb;
 		case 4: return v.masterwork;
@@ -97,6 +97,7 @@ namespace Config
 		put("Rewards", "Experience", f(v.xp));
 		put("Rewards", "LevelExperience", f(v.levelXp));
 		put("Rewards", "Name", v.nameFormat);
+		put("Rewards", "Tempered", b(v.tempered));
 		put("Play", "MouseSpeed", f(v.mouseSpeed));
 		put("Play", "StickSpeed", f(v.stickSpeed));
 		put("Play", "UiScale", f(v.uiScale));
@@ -142,6 +143,7 @@ namespace Config
 		v.rankCap = Bool("Rewards", "RankCap", v.rankCap);
 		v.xp = std::clamp(Float("Rewards", "Experience", v.xp), 0.0f, 5.0f);
 		v.levelXp = std::clamp(Float("Rewards", "LevelExperience", v.levelXp), 0.0f, 5.0f);
+		v.tempered = Bool("Rewards", "Tempered", v.tempered);
 		if (auto n = Str("Rewards", "Name", ""); n.find("{name}") != std::string::npos) {
 			v.nameFormat = n;
 		}

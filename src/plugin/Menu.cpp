@@ -54,6 +54,8 @@ namespace Menu
 			Changed(UI::Checkbox(L("Melee weapons").c_str(), &v.weapons));
 			Hint("What's forged by hand: swords, daggers, greatswords, war axes, battleaxes, maces and warhammers. Everything else (bows, armor) is the game's own.");
 			UI::SeparatorText(L("What it earns").c_str());
+			Changed(UI::Checkbox(L("Forged weapons stay the game's own (tempered)").c_str(), &v.tempered));
+			Hint("On: you get the game's own weapon, tempered to its grade's bonus and renamed, so OAR movesets and other mods that look for that weapon still know it. A Crude piece comes out plain. Off: a named copy in Hearthforge.esp, its own weapon. Weapons already made stay as they are.");
 			Changed(UI::SliderFloat(L("Crude").c_str(), &v.crude, -50.0f, 0.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Fine").c_str(), &v.fine, 0.0f, 50.0f, "%.0f%%"));
 			Changed(UI::SliderFloat(L("Superb").c_str(), &v.superb, 0.0f, 75.0f, "%.0f%%"));

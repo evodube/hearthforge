@@ -34,6 +34,7 @@ namespace Config
 		bool  rankCap = true;  // no better than one above the smith's rank by their Smithing (Plain under 30, Fine 30, Superb 55, Masterwork 80)
 		// its name: {quality} the quality, {name} the item's own (the player's language: Hearthforge_<LANG>.txt)
 		std::string nameFormat = "{quality} {name}";
+		bool  tempered = true;  // the forged weapon is the game's own, tempered to its grade's bonus and renamed (off: a named copy in Hearthforge.esp)
 
 		// play
 		float mouseSpeed = 1.0f;

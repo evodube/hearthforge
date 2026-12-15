@@ -222,6 +222,28 @@ namespace Named
 		return made;
 	}
 
+	RE::TESBoundObject* Temper(RE::TESBoundObject* a_plain, int a_quality, float a_bonus, std::string& a_name)
+	{
+		// the game's tempering: a weapon's health over 1.0 adds 10 damage per 1.0 (Fine 1.1 is +1, Legendary 1.6 +6)
+		constexpr float kDamagePerHealth = 10.0f;
+		auto*           pc = RE::PlayerCharacter::GetSingleton();
+		auto*           w = a_plain ? a_plain->As<RE::TESObjectWEAP>() : nullptr;
+		if (!w || !pc || a_quality < 2 || a_bonus <= 0.0f) {
+			a_name = a_plain && a_plain->GetName() ? a_plain->GetName() : a_name;
+			return a_plain;
+		}
+		const float extra = static_cast<float>(StatAt(a_plain, a_bonus) - w->attackDamage);  // (the damage the bonus comes to, as the card showed)
+		const float health = 1.0f + (std::max)(extra, 1.0f) / kDamagePerHealth;
+		auto*       xl = new RE::ExtraDataList();
+		xl->Add(new RE::ExtraHealth(health));
+		xl->Add(new RE::ExtraTextDisplayData(a_name.c_str()));
+		pc->RemoveItem(a_plain, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		pc->AddObjectToContainer(a_plain, xl, 1, nullptr);
+		spdlog::info("Gave {} ({:08X}) tempered to {:.3f}: {:+.0f}%, {} -> {:.0f}", a_name, a_plain->GetFormID(), health, a_bonus, w->attackDamage,
+			w->attackDamage + (health - 1.0f) * kDamagePerHealth);
+		return a_plain;
+	}
+
 	void Save(SKSE::SerializationInterface* a_intfc)
 	{
 		std::lock_guard lk(g_mtx);
