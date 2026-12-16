@@ -281,8 +281,31 @@ namespace hf
 			BladePart bp;
 			const std::size_t n = p.Count();
 			bp.U.assign(n, 0.0f), bp.side.assign(n, 0), bp.bl.assign(n, 0), bp.bil.assign(n * 3, 0.0f);
+			// a triangle that runs from inside the hilt up into the blade (some meshes lay a long one from the guard, a
+			// dwarven sword's up its whole length): its corners short of the blade taken as at the blade's foot while it's
+			// worked, so the blade has no hole where it was (within a hand of the foot: not a pommel's)
+			std::vector<std::uint8_t> clip(n, 0);
+			for (std::size_t k = 0; k + 2 < p.idx.size(); k += 3) {
+				const std::uint32_t t[3] = { p.idx[k], p.idx[k + 1], p.idx[k + 2] };
+				if (t[0] >= n || t[1] >= n || t[2] >= n) {
+					continue;
+				}
+				bool in = false;
+				for (const auto i : t) {
+					in = in || p.pos[i * 3 + 1] >= y0 - 0.002;
+				}
+				if (in) {
+					for (const auto i : t) {
+						const double yi = p.pos[i * 3 + 1];
+						if (yi < y0 - 0.002 && yi > y0 - 0.12) {
+							clip[i] = 1;
+						}
+					}
+				}
+			}
 			for (std::size_t v = 0; v < n; ++v) {
-				const double x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2];
+				const double x = p.pos[v * 3], z = p.pos[v * 3 + 2];
+				const double y = clip[v] ? y0 : p.pos[v * 3 + 1];
 				if (y < y0 - 0.002) {
 					bp.bil[v * 3] = static_cast<float>(x), bp.bil[v * 3 + 1] = static_cast<float>(y), bp.bil[v * 3 + 2] = static_cast<float>(z);
 					continue;
