@@ -67,6 +67,20 @@ namespace Smith
 			Result
 		};
 		Phase  g_phase = Phase::Idle;
+
+		// The metal as it's drawn this frame (the lab): its near end along the tongs' line (game units) and the middle of its
+		// first few centimetres, for the tongs to take hold of what's on screen, whatever the mesh (a weapon replacer's
+		// hilt, a tongs replacer's jaws) does to where the forging thinks it is
+		struct Held
+		{
+			bool   ok = false;
+			double nearT = 0;
+			Vec3   mid;
+			bool   logged = false;
+			double jawUnits = 0;  // the tongs' jaws from their middle, by their own mesh (0 until it's measured)
+		};
+		Held g_held;
+
 		double g_phaseAt = 0.0, g_loadT = 0.0;
 
 		// the item the game just made
@@ -270,6 +284,7 @@ namespace Smith
 			smithy::Build();
 			P.hammer = Scene::Add("clutter\\blacksmith\\blacksmithnovicehammer01.nif");
 			P.tongs = Scene::Add("clutter\\blacksmith\\blacksmithnovicetongs01.nif");
+			g_held = {};
 			for (const auto id : { P.hammer, P.tongs }) {
 				if (id >= 0) {
 					Scene::Place(id, ToLab(hf::kAnvilFace), Quat{}, 1.0f);
@@ -494,6 +509,38 @@ namespace Smith
 				}
 				d[k].idx = &w.drawnIdx(k);
 			}
+			{
+				const V    in = w.tongsPose().q.Rotate({ 0, 0, 1 });  // the tongs' line, into the work
+				const Vec3 dir = DirLab(in);
+				double     nearT = 1e30;
+				for (const auto& dk : d) {
+					if (dk.idx) {
+						for (const auto i : *dk.idx) {
+							if (i * 3 + 2 < dk.pos.size()) {
+								nearT = (std::min)(nearT, dir.Dot({ dk.pos[i * 3], dk.pos[i * 3 + 1], dk.pos[i * 3 + 2] }));
+							}
+						}
+					}
+				}
+				Vec3        sum;
+				std::size_t n = 0;
+				const double slab = 0.03 * ps.s / kS;
+				for (const auto& dk : d) {
+					if (dk.idx) {
+						for (const auto i : *dk.idx) {
+							if (i * 3 + 2 < dk.pos.size()) {
+								const Vec3 q{ dk.pos[i * 3], dk.pos[i * 3 + 1], dk.pos[i * 3 + 2] };
+								if (dir.Dot(q) < nearT + slab) {
+									sum += q, ++n;
+								}
+							}
+						}
+					}
+				}
+				g_held.ok = n > 0;
+				g_held.nearT = nearT;
+				g_held.mid = n ? sum * (1.0 / static_cast<double>(n)) : Vec3{};
+			}
 			Scene::SetMorph(P.item, d, r9);
 			Scene::Hide(P.item, false);
 			// its glow: the heat by cells over the work, in its own frame
@@ -526,7 +573,30 @@ namespace Smith
 			}
 			if (P.tongs >= 0) {
 				const auto t = w.tongsPose();
-				Scene::Place(P.tongs, ToLab(t.p), LabQ(t.q), static_cast<float>(t.s));
+				Vec3       at = ToLab(t.p);
+				// their jaws' reach by their own mesh (its jaws are its own -y, from its middle), once it's measured
+				if (g_held.jawUnits <= 0) {
+					Vec3 lo, hi;
+					if (Scene::Bounds(P.tongs, lo, hi)) {
+						g_held.jawUnits = (-lo.y > 2.0 && -lo.y < 60.0) ? -lo.y : hf::kTongJawLen / kS;
+						spdlog::info("The tongs' mesh: ({:.1f}, {:.1f}, {:.1f}) to ({:.1f}, {:.1f}, {:.1f}); their jaws reach {:.1f} from their middle", lo.x, lo.y, lo.z, hi.x, hi.y,
+							hi.z, g_held.jawUnits);
+					}
+				}
+				// on the metal as it's drawn: the jaws' tips a few centimetres onto its near end, the jaws round its middle
+				if (g_held.ok && w.tongsShown()) {
+					const Vec3   dir = DirLab(t.q.Rotate({ 0, 0, 1 }));
+					const double jaw = (g_held.jawUnits > 0 ? g_held.jawUnits : hf::kTongJawLen / kS) * t.s;
+					const double bite = hf::kTongBite * t.s / kS;
+					const Vec3   want = g_held.mid - dir * dir.Dot(g_held.mid) + dir * (g_held.nearT + bite - jaw);
+					if (!g_held.logged && g_phase == Phase::Working && (want - at).Length() > 0.02 / kS) {
+						g_held.logged = true;
+						spdlog::info("The tongs moved {:.1f} cm along and {:.1f} cm across to take hold of the metal as it's drawn",
+							(want - at).Dot(dir) * kS * 100.0, ((want - at) - dir * (want - at).Dot(dir)).Length() * kS * 100.0);
+					}
+					at = want;
+				}
+				Scene::Place(P.tongs, at, LabQ(t.q), static_cast<float>(t.s));
 				Scene::Hide(P.tongs, !w.tongsShown() || g_phase == Phase::Ask);
 			}
 			smithy::Animate(w.pumpVis());

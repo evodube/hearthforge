@@ -24,7 +24,7 @@ namespace hf
 		constexpr double kHeatScale = 1.6;
 		constexpr double kSlideDeep = 0.09, kSlideRest = -0.07;
 		constexpr double kPumpF = 0.45;  // strokes a second while held
-		constexpr double kTongJaw = 0.166;  // the tongs' jaws reach this far from their middle
+		constexpr double kTongJaw = kTongJawLen;  // the tongs' jaws reach this far from their middle
 		constexpr double kDrawBlows = 2;  // the first pass (the ingot drawn out) takes twice the blows a mark, and its heat lasts as long
 		constexpr double kMaceDrawBlows = 1.4;  // a mace's (it has many flanges)
 

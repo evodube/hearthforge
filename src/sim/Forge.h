@@ -28,6 +28,8 @@ namespace hf
 
 	inline constexpr double kPi = 3.14159265358979323846;
 	inline constexpr double kUnit = 0.01428;  // metres in a game unit
+	inline constexpr double kTongJawLen = 0.166;  // the game's tongs: their jaws reach this far from their middle
+	inline constexpr double kTongBite = 0.04;     // how far their jaws' tips take hold onto the work's near end
 
 	struct M3  // rows
 	{
