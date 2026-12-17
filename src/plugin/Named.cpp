@@ -234,7 +234,11 @@ namespace Named
 		}
 		const float extra = static_cast<float>(StatAt(a_plain, a_bonus) - w->attackDamage);  // (the damage the bonus comes to, as the card showed)
 		const float health = 1.0f + (std::max)(extra, 1.0f) / kDamagePerHealth;
-		auto*       xl = new RE::ExtraDataList();
+		// the game's own size for it, zeroed: built for SE and AE in one DLL, CommonLib leaves the class's members out, so a plain
+		// new gives 0xC bytes where the game's is 0x18 (0x20 from 1.6.629): its lock was then in someone else's memory, and the
+		// game could wait on it for good (frozen once the weapon was made, or equipped)
+		constexpr std::size_t kExtraListSize = 0x20;
+		auto*                 xl = ::new (RE::calloc(1, kExtraListSize)) RE::ExtraDataList();
 		xl->Add(new RE::ExtraHealth(health));
 		xl->Add(new RE::ExtraTextDisplayData(a_name.c_str()));
 		pc->RemoveItem(a_plain, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
