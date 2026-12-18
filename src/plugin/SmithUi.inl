@@ -20,6 +20,83 @@ std::string WorkNoun()
 	}
 }
 
+// ---- the interface styles: Forged (its own: a bronze-rimmed iron plate, smoke-black bands), Dear Diary (near-black pages
+// in thin bronze frames with bracket corners, warm peach text in light condensed type, the chosen thing dark red), Skyrim
+// (the game's own: smoke-black bands with white hairlines that fade, off-white type, no frames)
+enum class Look
+{
+	Forged,
+	Diary,
+	Skyrim
+};
+struct Style
+{
+	Look  look = Look::Forged;
+	ImU32 soft = IM_COL32(235, 229, 214, 204);  // text a little under the ink (the cards' small print)
+	ImU32 bright = IM_COL32(255, 255, 255, 255);  // what's picked out in it
+	ImU32 info = IM_COL32(143, 195, 255, 255);
+	ImU32 rim = IM_COL32(201, 164, 107, 140);   // a frame's edge
+	ImU32 rimLo = IM_COL32(201, 164, 107, 51);  // the line inside it
+	ImU32 mark = IM_COL32(255, 228, 170, 255);  // the live mark's ring
+	ImU32 ring = IM_COL32(255, 255, 255, 255);  // the pointer's
+	ImU32 pip = IM_COL32(232, 207, 122, 255);   // the pass's diamonds
+	bool  caps = false;                         // buttons in capitals
+};
+Style g_st;
+
+void ApplyStyle()
+{
+	const int s = std::clamp(Config::Get().uiStyle, 0, 2);
+	g_st = {};
+	if (s == 1) {  // Dear Diary (uranreactor's Dear Diary Dark Mode, warm text)
+		g_st.look = Look::Diary;
+		kInkC = IM_COL32(231, 200, 166, 255), kDimC = IM_COL32(184, 152, 122, 255), kEmber = IM_COL32(251, 227, 198, 255);
+		kOk = IM_COL32(76, 187, 76, 255), kBad = IM_COL32(200, 73, 58, 255), kLegend = IM_COL32(217, 165, 78, 255);
+		g_st.soft = IM_COL32(231, 200, 166, 215), g_st.bright = IM_COL32(255, 240, 220, 255), g_st.info = IM_COL32(143, 176, 207, 255);
+		g_st.rim = IM_COL32(138, 100, 70, 255), g_st.rimLo = IM_COL32(160, 118, 84, 82);
+		g_st.mark = IM_COL32(251, 227, 198, 255), g_st.ring = IM_COL32(251, 227, 198, 255), g_st.pip = IM_COL32(184, 40, 28, 255);
+		g_st.caps = true;
+	} else if (s == 2) {  // Skyrim: the game's own
+		g_st.look = Look::Skyrim;
+		kInkC = IM_COL32(241, 238, 232, 255), kDimC = IM_COL32(158, 155, 150, 255), kEmber = IM_COL32(255, 255, 255, 255);
+		kOk = IM_COL32(140, 196, 128, 255), kBad = IM_COL32(214, 96, 80, 255), kLegend = IM_COL32(214, 199, 160, 255);
+		g_st.soft = IM_COL32(220, 217, 210, 210), g_st.bright = IM_COL32(255, 255, 255, 255), g_st.info = IM_COL32(150, 186, 220, 255);
+		g_st.rim = IM_COL32(235, 229, 214, 90), g_st.rimLo = IM_COL32(235, 229, 214, 30);
+		g_st.mark = IM_COL32(255, 255, 255, 255), g_st.pip = IM_COL32(241, 238, 232, 255);
+		g_st.caps = true;
+	} else {
+		kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255);
+		kOk = IM_COL32(159, 211, 138, 255), kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
+	}
+}
+bool Diary() { return g_st.look == Look::Diary; }
+
+// Dear Diary's page: near-black, lighter at the top, a thin bronze frame with a black gap and a faint bronze line inside it,
+// bronze bracket corners with a dark red dot at each bend, a soft shadow under it
+void DiaryPage(ImDrawList* dl, ImVec2 a, ImVec2 b, float a_alpha = 1.0f)
+{
+	const float line = (std::max)(1.0f, S(1));
+	for (int k = 4; k >= 1; --k) {
+		dl->AddRectFilled(ImVec2(a.x - S(3) * k, a.y + S(2) * k), ImVec2(b.x + S(3) * k, b.y + S(5) * k), Alpha(IM_COL32(0, 0, 0, 40), a_alpha));
+	}
+	dl->AddRectFilledMultiColor(a, b, Alpha(IM_COL32(26, 24, 23, 240), a_alpha), Alpha(IM_COL32(26, 24, 23, 240), a_alpha), Alpha(IM_COL32(8, 8, 8, 240), a_alpha),
+		Alpha(IM_COL32(8, 8, 8, 240), a_alpha));
+	dl->AddRect(ImVec2(a.x - line, a.y - line), ImVec2(b.x + line, b.y + line), Alpha(IM_COL32(0, 0, 0, 255), a_alpha), S(2), 0, line);
+	dl->AddRect(a, b, Alpha(IM_COL32(59, 43, 31, 255), a_alpha), S(2), 0, line);
+	dl->AddRect(ImVec2(a.x + S(4), a.y + S(4)), ImVec2(b.x - S(4), b.y - S(4)), Alpha(g_st.rimLo, a_alpha), 0.0f, 0, line);
+	// the bracket corners
+	const float L = S(16), i = S(7), t = (std::max)(1.0f, S(1.4f));
+	const ImU32 br = Alpha(IM_COL32(154, 114, 80, 255), a_alpha), dot = Alpha(IM_COL32(163, 36, 26, 255), a_alpha);
+	const ImVec2 cs[4] = { ImVec2(a.x + i, a.y + i), ImVec2(b.x - i, a.y + i), ImVec2(a.x + i, b.y - i), ImVec2(b.x - i, b.y - i) };
+	const float  sx[4] = { 1, -1, 1, -1 }, sy[4] = { 1, 1, -1, -1 };
+	for (int k = 0; k < 4; ++k) {
+		const ImVec2 c = cs[k];
+		dl->AddLine(c, ImVec2(c.x + L * sx[k], c.y), br, t);
+		dl->AddLine(c, ImVec2(c.x, c.y + L * sy[k]), br, t);
+		dl->AddCircleFilled(c, S(1.8f), dot);
+	}
+}
+
 // a black band that fades at its ends, hairlines above and below that fade too (the preview's .band)
 void Band(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b)
 {
@@ -34,6 +111,17 @@ void Band(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b)
 		a_dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(xm, y + h), l0, l1, l1, l0);
 		a_dl->AddRectFilledMultiColor(ImVec2(xm, y), ImVec2(x1, y + h), l1, l0, l0, l1);
 	}
+}
+// what the cards and the bottom strip stand on, by the style: the band (Forged, Skyrim), or a framed page (Dear Diary)
+void Surface(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b, bool a_card)
+{
+	if (!Diary()) {
+		Band(a_dl, a_a, a_b);
+		return;
+	}
+	const float full = a_b.x - a_a.x, w = (std::min)(full - S(24), a_card ? S(900) : S(1060)), cx = (a_a.x + a_b.x) * 0.5f;
+	const float bot = a_card ? a_b.y : a_b.y - S(10);
+	DiaryPage(a_dl, ImVec2(cx - w * 0.5f, a_a.y), ImVec2(cx + w * 0.5f, bot));
 }
 void ShText(ImDrawList* a_dl, ImFont* a_f, ImVec2 a_p, ImU32 a_c, const std::string& a_s)
 {
@@ -91,11 +179,12 @@ void Bar(ImDrawList* dl, float x, float y, float w, const std::string& a_label, 
 	const std::string pv = fmt::format("{}%", static_cast<int>(std::round(Clamp(v) * 100)));
 	dl->AddText(f, f->FontSize, ImVec2(x + w - TW(f, pv), y), Alpha(kInkC, a), pv.c_str());
 	const float ty = y + f->FontSize * 1.45f, th = S(8);
-	dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w, ty + th), IM_COL32(255, 255, 255, static_cast<int>(18 * a)));
+	const bool diary = Diary();
+	dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w, ty + th), diary ? IM_COL32(5, 5, 5, static_cast<int>(230 * a)) : IM_COL32(255, 255, 255, static_cast<int>(18 * a)));
 	if (v > 0.002) {
 		dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w * static_cast<float>(Clamp(v)), ty + th), Alpha(fill, a));
 	}
-	dl->AddRect(ImVec2(x - 1, ty - 1), ImVec2(x + w + 1, ty + th + 1), IM_COL32(255, 255, 255, static_cast<int>(31 * a)));
+	dl->AddRect(ImVec2(x - 1, ty - 1), ImVec2(x + w + 1, ty + th + 1), diary ? IM_COL32(74, 54, 38, static_cast<int>(255 * a)) : IM_COL32(255, 255, 255, static_cast<int>((g_st.look == Look::Skyrim ? 40 : 31) * a)));
 }
 void Pip(ImDrawList* dl, ImVec2 c, float r, ImU32 col, bool fill, bool dotIn = false)
 {
@@ -189,12 +278,19 @@ void Gauge(float W, float /*H*/)
 	const ImVec2 a(x0, y0), b(x0 + w, y0 + ph);
 	const float  line = (std::max)(1.0f, S(1));
 	// the plate: a soft shadow under it, dark iron, a bronze edge and a fainter line inside that
-	for (int k = 3; k >= 1; --k) {
-		dl->AddRectFilled(ImVec2(a.x - S(2) * k, a.y + S(2) * k), ImVec2(b.x + S(2) * k, b.y + S(4) * k), IM_COL32(0, 0, 0, 34));
+	// (Dear Diary: its framed page; Skyrim: the game's own band, its ends fading)
+	if (Diary()) {
+		DiaryPage(dl, a, b);
+	} else if (g_st.look == Look::Skyrim) {
+		Band(dl, ImVec2(a.x - S(60), a.y), ImVec2(b.x + S(60), b.y));
+	} else {
+		for (int k = 3; k >= 1; --k) {
+			dl->AddRectFilled(ImVec2(a.x - S(2) * k, a.y + S(2) * k), ImVec2(b.x + S(2) * k, b.y + S(4) * k), IM_COL32(0, 0, 0, 34));
+		}
+		dl->AddRectFilled(a, b, IM_COL32(12, 10, 8, 219));
+		dl->AddRect(a, b, IM_COL32(201, 164, 107, 140), 0.0f, 0, line);
+		dl->AddRect(ImVec2(a.x + S(4), a.y + S(4)), ImVec2(b.x - S(4), b.y - S(4)), IM_COL32(201, 164, 107, 51), 0.0f, 0, line);
 	}
-	dl->AddRectFilled(a, b, IM_COL32(12, 10, 8, 219));
-	dl->AddRect(a, b, IM_COL32(201, 164, 107, 140), 0.0f, 0, line);
-	dl->AddRect(ImVec2(a.x + S(4), a.y + S(4)), ImVec2(b.x - S(4), b.y - S(4)), IM_COL32(201, 164, 107, 51), 0.0f, 0, line);
 	// the title, and the metal's colour by name (lit in its own colour)
 	float y = y0 + padT;
 	Text(dl, fl, ImVec2(x0 + padX, y + row1 - fl->FontSize * 1.15f), kDimC, Upper(Tr(h.title)), 0.24f);
@@ -216,7 +312,7 @@ void Gauge(float W, float /*H*/)
 	const float bx0 = x0 + padX, bx1 = x0 + w - padX, r = barH * 0.5f;
 	const float nx = bx0 + (bx1 - bx0) * static_cast<float>(Clamp(h.n));
 	GradBar(dl, bx0, y, bx1, barH, r, nx, h.quench);
-	dl->AddRect(ImVec2(bx0, y), ImVec2(bx1, y + barH), IM_COL32(201, 164, 107, 115), r, 0, line);
+	dl->AddRect(ImVec2(bx0, y), ImVec2(bx1, y + barH), g_st.look == Look::Forged ? IM_COL32(201, 164, 107, 115) : g_st.rim, r, 0, line);
 	// the band to work it in: bracketed over and under the bar, and what it's for
 	if (h.z1 > h.z0) {
 		const float zx0 = bx0 + (bx1 - bx0) * static_cast<float>(h.z0), zx1 = bx0 + (bx1 - bx0) * static_cast<float>(h.z1);
@@ -246,7 +342,7 @@ void Gauge(float W, float /*H*/)
 		const float       pw = Text(dl, F.g14, ImVec2(x0 + padX, cy - F.g14->FontSize * 0.55f), kDimC, pl, 0.14f);
 		float             px = x0 + padX + pw + S(12);
 		for (int i = 0; i < 3; ++i) {
-			Pip(dl, ImVec2(px, cy), S(5), i <= p ? kLegend : kDimC, i < p, i == p);
+			Pip(dl, ImVec2(px, cy), S(5), i <= p ? g_st.pip : kDimC, i < p, i == p);
 			px += S(14);
 		}
 	}
@@ -264,7 +360,7 @@ void Panel(float W, float H)
 	const float barW = (std::min)(S(220), W * 0.27f), gap = std::clamp(W * 0.03f, S(12), S(34));
 	const float barH = F.g15->FontSize * 1.45f + S(8);
 	const float ph = S(12) + fh->FontSize * 1.5f + S(8) + barH + S(16), y0 = H - ph;
-	Band(dl, ImVec2(0, y0), ImVec2(W, H));
+	Surface(dl, ImVec2(0, y0), ImVec2(W, H), false);
 	if (Config::Get().hints) {
 		RichC(dl, fh, W * 0.5f, y0 + S(12) + (fh->FontSize * 1.5f - fh->FontSize) * 0.5f, kInkC, kEmber, Tr(h.hint));
 	}
@@ -314,12 +410,20 @@ void Keys(float W, float H)
 	const float kh = fk->FontSize + S(4), lh = kh + S(6);
 	const float panelH = S(12) + F.g18->FontSize * 1.5f + S(8) + F.g15->FontSize * 1.45f + S(8) + S(16);
 	float       y = H - panelH - S(18) - lh * k.size();
-	for (const auto& [what, key] : k) {
+	for (auto [what, key] : k) {
+		if (g_st.caps) {
+			key = Upper(key);
+		}
 		const float kw = (std::max)(S(26), TW(fk, key) + S(14));
 		const float x1 = W - S(18), kx = x1 - kw;
-		dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(0, 0, 0, 115), S(3));
-		dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(235, 229, 214, 140), S(3));
-		dl->AddText(fk, fk->FontSize, ImVec2(kx + (kw - TW(fk, key)) * 0.5f, y + (kh - fk->FontSize) * 0.5f), IM_COL32(255, 255, 255, 255), key.c_str());
+		if (Diary()) {  // a rounded bronze outline, the key in the warm text
+			dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(5, 5, 5, 170), S(5));
+			dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), g_st.rim, S(5));
+		} else {
+			dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(0, 0, 0, 115), S(3));
+			dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(235, 229, 214, 140), S(3));
+		}
+		dl->AddText(fk, fk->FontSize, ImVec2(kx + (kw - TW(fk, key)) * 0.5f, y + (kh - fk->FontSize) * 0.5f), Diary() ? kInkC : IM_COL32(255, 255, 255, 255), key.c_str());
 		ShText(dl, ft, ImVec2(kx - S(8) - TW(ft, what), y + (kh - ft->FontSize) * 0.5f), kDimC, what);
 		y += lh;
 	}
@@ -343,7 +447,7 @@ void Mark()
 	const float rr = (std::max)(S(7), std::hypot(ex - cx, ey - cy)) * static_cast<float>(1 + 0.08 * std::sin(g_clock * 6));
 	const float a = static_cast<float>(0.75 + 0.25 * std::sin(g_clock * 6));
 	auto*       dl = ImGui::GetBackgroundDrawList();
-	const ImU32 col = IM_COL32(255, 228, 170, static_cast<int>(255 * a));
+	const ImU32 col = Alpha(g_st.mark, a);
 	const ImVec2 p[4] = { ImVec2(cx, cy - rr), ImVec2(cx + rr, cy), ImVec2(cx, cy + rr), ImVec2(cx - rr, cy) };
 	dl->AddQuad(p[0], p[1], p[2], p[3], IM_COL32(0, 0, 0, static_cast<int>(90 * a)), (std::max)(2.0f, S(4)));
 	dl->AddQuad(p[0], p[1], p[2], p[3], col, (std::max)(1.5f, rr * 0.28f));
@@ -362,13 +466,14 @@ void Crosshair()
 	const float rd = forge ? static_cast<float>(g_work->ready()) : 1.0f;
 	dl->AddCircle(ImVec2(mx, my), r, IM_COL32(0, 0, 0, 110), 40, S(4));
 	dl->PathArcTo(ImVec2(mx, my), r, -kPi / 2, -kPi / 2 + 2 * kPi * rd, 40);
-	dl->PathStroke(forge && rd >= 1 ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 150), 0, S(2));
-	dl->AddCircleFilled(ImVec2(mx, my), S(2), IM_COL32(255, 255, 255, 230));
+	dl->PathStroke(forge && rd >= 1 ? g_st.ring : Alpha(g_st.ring, 0.6f), 0, S(2));
+	dl->AddCircleFilled(ImVec2(mx, my), S(2), Alpha(g_st.ring, 0.9f));
 }
 
 // a button as the preview's: dark, a hairline border; the main one ember-brown
-bool Button(const char* a_id, const std::string& a_label, float a_x, float a_y, bool a_main, float* a_w = nullptr)
+bool Button(const char* a_id, const std::string& a_text, float a_x, float a_y, bool a_main, float* a_w = nullptr)
 {
+	const std::string a_label = g_st.caps ? Upper(a_text) : a_text;
 	ImFont*     f = F.g19;
 	const float w = (std::max)(S(170), TW(f, a_label) + S(28)), h = S(46);
 	if (a_w) {
@@ -378,14 +483,37 @@ bool Button(const char* a_id, const std::string& a_label, float a_x, float a_y, 
 	auto*      dl = ImGui::GetWindowDrawList();
 	bool       hov = false;
 	const bool r = Clicked(a_id, ImVec2(a_x, a_y), ImVec2(a_x + w, a_y + h), &hov, true);
-	if (a_main) {
-		dl->AddRectFilledMultiColor(ImVec2(a_x, a_y), ImVec2(a_x + w, a_y + h), IM_COL32(58, 36, 20, 255), IM_COL32(58, 36, 20, 255), IM_COL32(34, 21, 12, 255), IM_COL32(34, 21, 12, 255));
-		dl->AddRect(ImVec2(a_x, a_y), ImVec2(a_x + w, a_y + h), hov ? IM_COL32(220, 160, 100, 255) : IM_COL32(168, 112, 60, 255), S(2));
+	ImU32 tc = kInkC;
+	const ImVec2 a(a_x, a_y), b(a_x + w, a_y + h);
+	if (Diary()) {  // dark with a bronze-brown edge; the main one dark red
+		if (a_main) {
+			dl->AddRectFilledMultiColor(a, b, hov ? IM_COL32(163, 36, 26, 255) : IM_COL32(138, 28, 18, 255), hov ? IM_COL32(163, 36, 26, 255) : IM_COL32(138, 28, 18, 255),
+				hov ? IM_COL32(106, 19, 12, 255) : IM_COL32(86, 15, 10, 255), hov ? IM_COL32(106, 19, 12, 255) : IM_COL32(86, 15, 10, 255));
+			dl->AddRect(a, b, IM_COL32(176, 86, 60, 255), S(3));
+			tc = IM_COL32(251, 227, 198, 255);
+		} else {
+			dl->AddRectFilledMultiColor(a, b, IM_COL32(23, 19, 19, 255), IM_COL32(23, 19, 19, 255), IM_COL32(11, 9, 9, 255), IM_COL32(11, 9, 9, 255));
+			dl->AddRect(a, b, hov ? IM_COL32(196, 148, 106, 255) : IM_COL32(90, 66, 48, 255), S(3));
+			tc = hov ? g_st.bright : kInkC;
+		}
+	} else if (g_st.look == Look::Skyrim) {  // the game's: words on the band, the one under the pointer lit, a faint band behind it
+		if (hov) {
+			const ImU32 c0 = IM_COL32(255, 255, 255, 0), c1 = IM_COL32(255, 255, 255, 26);
+			dl->AddRectFilledMultiColor(a, ImVec2((a.x + b.x) * 0.5f, b.y), c0, c1, c1, c0);
+			dl->AddRectFilledMultiColor(ImVec2((a.x + b.x) * 0.5f, a.y), b, c1, c0, c0, c1);
+			FadeRule(dl, a.x, b.x, b.y - 1, 0.5f);
+		}
+		tc = hov ? g_st.bright : a_main ? kInkC : kDimC;
 	} else {
-		dl->AddRectFilled(ImVec2(a_x, a_y), ImVec2(a_x + w, a_y + h), IM_COL32(10, 9, 8, 168), S(2));
-		dl->AddRect(ImVec2(a_x, a_y), ImVec2(a_x + w, a_y + h), hov ? IM_COL32(235, 229, 214, 153) : IM_COL32(235, 229, 214, 71), S(2));
+		if (a_main) {
+			dl->AddRectFilledMultiColor(a, b, IM_COL32(58, 36, 20, 255), IM_COL32(58, 36, 20, 255), IM_COL32(34, 21, 12, 255), IM_COL32(34, 21, 12, 255));
+			dl->AddRect(a, b, hov ? IM_COL32(220, 160, 100, 255) : IM_COL32(168, 112, 60, 255), S(2));
+		} else {
+			dl->AddRectFilled(a, b, IM_COL32(10, 9, 8, 168), S(2));
+			dl->AddRect(a, b, hov ? IM_COL32(235, 229, 214, 153) : IM_COL32(235, 229, 214, 71), S(2));
+		}
 	}
-	dl->AddText(f, f->FontSize, ImVec2(a_x + (w - TW(f, a_label)) * 0.5f, a_y + (h - f->FontSize) * 0.5f), kInkC, a_label.c_str());
+	dl->AddText(f, f->FontSize, ImVec2(a_x + (w - TW(f, a_label)) * 0.5f, a_y + (h - f->FontSize) * 0.5f), tc, a_label.c_str());
 	return r;
 }
 int Buttons(const char* a_id, const std::vector<std::pair<std::string, bool>>& a_bs, float a_cx, float a_y)
@@ -412,6 +540,28 @@ int Buttons(const char* a_id, const std::vector<std::pair<std::string, bool>>& a
 }
 void Ornament(ImDrawList* a_dl, float a_cx, float a_y, float a_w)
 {
+	if (Diary()) {  // a knotted double bronze rule: a dark red diamond in a bronze edge, chevrons and two lines out from it
+		const float h = (std::max)(1.0f, g_ui), r = S(4.5f), gap = r + S(12);
+		const ImU32 c1 = g_st.rim, c0 = Alpha(g_st.rim, 0.0f);
+		for (const float d : { -S(1.5f), S(1.5f) }) {
+			a_dl->AddRectFilledMultiColor(ImVec2(a_cx - a_w * 0.5f, a_y + d), ImVec2(a_cx - gap, a_y + d + h), c0, c1, c1, c0);
+			a_dl->AddRectFilledMultiColor(ImVec2(a_cx + gap, a_y + d), ImVec2(a_cx + a_w * 0.5f, a_y + d + h), c1, c0, c0, c1);
+		}
+		for (const float sd : { -1.0f, 1.0f }) {  // the chevrons, pointing in
+			for (const float o : { S(6), S(11) }) {
+				const float x = a_cx + sd * (r + o);
+				a_dl->AddLine(ImVec2(x + sd * S(3), a_y - S(4)), ImVec2(x, a_y), c1, h * 1.3f);
+				a_dl->AddLine(ImVec2(x, a_y), ImVec2(x + sd * S(3), a_y + S(4)), c1, h * 1.3f);
+			}
+		}
+		a_dl->AddQuadFilled(ImVec2(a_cx, a_y - r), ImVec2(a_cx + r, a_y), ImVec2(a_cx, a_y + r), ImVec2(a_cx - r, a_y), IM_COL32(163, 36, 26, 255));
+		a_dl->AddQuad(ImVec2(a_cx, a_y - r), ImVec2(a_cx + r, a_y), ImVec2(a_cx, a_y + r), ImVec2(a_cx - r, a_y), IM_COL32(196, 148, 106, 255), h);
+		return;
+	}
+	if (g_st.look == Look::Skyrim) {  // the game's: a hairline that fades at both ends
+		FadeRule(a_dl, a_cx - a_w * 0.5f, a_cx + a_w * 0.5f, a_y, 0.62f);
+		return;
+	}
 	const ImU32 c0 = IM_COL32(235, 229, 214, 0), c1 = IM_COL32(235, 229, 214, 178);
 	const float h = (std::max)(1.0f, g_ui);
 	a_dl->AddRectFilledMultiColor(ImVec2(a_cx - a_w * 0.5f, a_y), ImVec2(a_cx, a_y + h), c0, c1, c1, c0);
@@ -432,7 +582,7 @@ void AskCard(float W, float H)
 	const float y0 = H * 0.5f - h * 0.5f;
 	BeginArea("##ask", ImVec2(0, y0), ImVec2(W, h));
 	auto* dl = ImGui::GetWindowDrawList();
-	Band(dl, ImVec2(0, y0), ImVec2(W, y0 + h));
+	Surface(dl, ImVec2(0, y0), ImVec2(W, y0 + h), true);
 	float y = y0 + S(28);
 	RichC(dl, F.g18, W * 0.5f, y, kDimC, kDimC, Tr("Blacksmith Forge"), false);
 	y += F.g18->FontSize * 1.45f;
@@ -446,13 +596,13 @@ void AskCard(float W, float H)
 	RichC(dl, F.g18, W * 0.5f, y, kDimC, kInkC, fmt::format("{}: <b>{}</b> \xc2\xb7 {}", StatName(), StatText(g_job.stat0), Tr(g_work->metal().name)), false);
 	y += F.g18->FontSize * 1.45f + S(10);
 	const auto& c = Config::Get();
-	RichC(dl, F.g16, W * 0.5f, y, IM_COL32(235, 229, 214, 204), IM_COL32(255, 255, 255, 255),
+	RichC(dl, F.g16, W * 0.5f, y, g_st.soft, g_st.bright,
 		TrF("<b>By hand:</b> a Fine {} is {:+.0f}%, Superb {:+.0f}%, Masterwork {:+.0f}%; a Crude one {:+.0f}%. Quick keeps the forge's own.", WorkNoun(), c.fine,
 			c.superb, c.masterwork, c.crude),
 		false);
 	y += F.g16->FontSize * 1.45f;
 	if (c.rankCap) {  // how far their rank lets them go
-		RichC(dl, F.g16, W * 0.5f, y, IM_COL32(235, 229, 214, 204), IM_COL32(255, 255, 255, 255),
+		RichC(dl, F.g16, W * 0.5f, y, g_st.soft, g_st.bright,
 			TrF("Your Smithing ({}) makes you a {} smith: you can forge up to <b>{}</b>.", g_smithing, Tr(hf::kQualities[SmithRank(g_smithing)]), Tr(hf::kQualities[g_work->qualityCap()])), false);
 		y += F.g16->FontSize * 1.45f;
 	}
@@ -472,7 +622,7 @@ void ConfirmBox(float W, float H)
 	const float h = S(170), y0 = H * 0.42f - h * 0.5f;
 	BeginArea("##confirm", ImVec2(0, y0), ImVec2(W, h));
 	auto* dl = ImGui::GetWindowDrawList();
-	Band(dl, ImVec2(0, y0), ImVec2(W, y0 + h));
+	Surface(dl, ImVec2(0, y0), ImVec2(W, y0 + h), true);
 	RichC(dl, F.g21, W * 0.5f, y0 + S(36), kInkC, kEmber, Tr("Abandon the work? <b>The forge's own item</b> is kept."));
 	switch (Buttons("confirm", { { Tr("Abandon"), false }, { Tr("Keep going"), true } }, W * 0.5f, y0 + S(92))) {
 	case 0: Post(Act::AbandonYes); break;
@@ -498,7 +648,7 @@ void ResultCard(float W, float H)
 	g_cardTop = y0;
 	BeginArea("##res", ImVec2(0, y0), ImVec2(W, h));
 	auto* dl = ImGui::GetWindowDrawList();
-	Band(dl, ImVec2(0, y0), ImVec2(W, y0 + h));
+	Surface(dl, ImVec2(0, y0), ImVec2(W, y0 + h), true);
 	float y = y0 + S(22);
 	RichC(dl, F.g18, W * 0.5f, y, Alpha(kDimC, a), Alpha(kDimC, a), Tr("Forged by hand"), false);
 	y += F.g18->FontSize * 1.45f;
@@ -507,7 +657,7 @@ void ResultCard(float W, float H)
 		const float       w = Measure(F.g34, tt, 0.09f) + TW(F.g34, q);
 		const float       x = W * 0.5f - w * 0.5f;
 		Text(dl, F.g34, ImVec2(x, y), Alpha(kInkC, a), tt, 0.09f);
-		dl->AddText(F.g34, F.g34->FontSize, ImVec2(x + Measure(F.g34, tt, 0.09f), y), Alpha(IM_COL32(255, 255, 255, 255), a), q.c_str());
+		dl->AddText(F.g34, F.g34->FontSize, ImVec2(x + Measure(F.g34, tt, 0.09f), y), Alpha(g_st.bright, a), q.c_str());
 	}
 	y += F.g34->FontSize * 1.05f + S(10);
 	Ornament(dl, W * 0.5f, y, (std::min)(S(520), W * 0.8f));
@@ -531,20 +681,30 @@ void ResultCard(float W, float H)
 		for (int i = 0; i < 5; ++i) {
 			const float bw = TW(F.g15, names[i]) + S(18), bh = F.g15->FontSize + S(4);
 			const bool  hit = i == qi;
-			if (hit) {
-				dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bw, y + bh), IM_COL32(255, 179, 90, static_cast<int>(36 * a)));
+			if (Diary()) {  // the grade it came out: dark red in a red-bronze edge; the others in a dark well
+				if (hit) {
+					dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x + bw, y + bh), Alpha(IM_COL32(122, 24, 16, 255), a), Alpha(IM_COL32(122, 24, 16, 255), a),
+						Alpha(IM_COL32(78, 14, 9, 255), a), Alpha(IM_COL32(78, 14, 9, 255), a));
+				} else {
+					dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bw, y + bh), Alpha(IM_COL32(5, 5, 5, 200), a));
+				}
+				dl->AddRect(ImVec2(x, y), ImVec2(x + bw, y + bh), Alpha(hit ? IM_COL32(160, 64, 44, 255) : IM_COL32(74, 54, 38, 255), a), S(2));
+			} else {
+				if (hit) {
+					dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bw, y + bh), g_st.look == Look::Skyrim ? IM_COL32(255, 255, 255, static_cast<int>(22 * a)) : IM_COL32(255, 179, 90, static_cast<int>(36 * a)));
+				}
+				dl->AddRect(ImVec2(x, y), ImVec2(x + bw, y + bh), hit ? Alpha(g_st.look == Look::Skyrim ? IM_COL32(255, 255, 255, 200) : kEmber, a) : IM_COL32(255, 255, 255, static_cast<int>(31 * a)));
 			}
-			dl->AddRect(ImVec2(x, y), ImVec2(x + bw, y + bh), hit ? Alpha(kEmber, a) : IM_COL32(255, 255, 255, static_cast<int>(31 * a)));
-			dl->AddText(F.g15, F.g15->FontSize, ImVec2(x + S(9), y + S(2)), hit ? Alpha(IM_COL32(255, 255, 255, 255), a) : Alpha(kDimC, a), names[i].c_str());
+			dl->AddText(F.g15, F.g15->FontSize, ImVec2(x + S(9), y + S(2)), hit ? Alpha(g_st.bright, a) : Alpha(kDimC, a), names[i].c_str());
 			x += bw + S(4);
 		}
 	}
 	y += F.g15->FontSize + S(10) + S(10);
-	RichC(dl, F.g16, W * 0.5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
+	RichC(dl, F.g16, W * 0.5f, y, Alpha(g_st.soft, a), Alpha(g_st.bright, a),
 		TrF("Overall <b>{}%</b> \xc2\xb7 70% Fine \xc2\xb7 85% Superb \xc2\xb7 94% Masterwork \xc2\xb7 under 45% Crude", static_cast<int>(std::round(c.overall * 100))), false);
 	y += F.g16->FontSize * 1.45f + S(6);
 	if (c.earned >= 0) {  // held to their rank
-		RichC(dl, F.g16, W * 0.5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(kEmber, a),
+		RichC(dl, F.g16, W * 0.5f, y, Alpha(g_st.soft, a), Alpha(kEmber, a),
 			TrF("The work was <b>{}</b>, but your Smithing ({}) makes it no better than {}.", Tr(hf::kQualities[c.earned]), g_smithing, Tr(hf::kQualities[c.qi])), false);
 		y += F.g16->FontSize * 1.45f + S(4);
 	}
@@ -553,7 +713,7 @@ void ResultCard(float W, float H)
 	{  // the stats: two columns of bars
 		const float        cw = (std::min)(S(240), (W * 0.9f - S(30)) * 0.5f), gx = W * 0.5f - (cw * 2 + S(30)) * 0.5f;
 		for (int i = 0; i < rows; ++i) {
-			const ImU32 col = i == 0 ? kLegend : i == 1 ? kOk : i == 2 ? kEmber : i == 4 ? IM_COL32(143, 195, 255, 255) : kInkC;
+			const ImU32 col = i == 0 ? kLegend : i == 1 ? kOk : i == 2 ? kEmber : i == 4 ? g_st.info : kInkC;
 			Bar(dl, gx + (i % 2) * (cw + S(30)), y + (i / 2) * rowH, cw, Tr(c.rows[i].first), c.rows[i].second * a, col, a);
 		}
 		y += rowH * ((rows + 1) / 2) + S(12) - S(8);
@@ -588,6 +748,13 @@ void ToastLine(float W, float H)
 void DrawAll()
 {
 	Ui::LoadArt();
+	ApplyStyle();
+	// (Dear Diary: the light condensed type, for this frame's drawing)
+	const Ui::Fonts keep = F;
+	if (Diary()) {
+		F.g13 = Ui::FL.g13, F.g14 = Ui::FL.g14, F.g15 = Ui::FL.g15, F.g15b = Ui::FL.g15b, F.g16 = Ui::FL.g16, F.g17 = Ui::FL.g17;
+		F.g18 = Ui::FL.g18, F.g19 = Ui::FL.g19, F.g21 = Ui::FL.g21, F.g30 = Ui::FL.g30, F.g34 = Ui::FL.g34, F.g46 = Ui::FL.g46;
+	}
 	auto& io = ImGui::GetIO();
 	io.MouseDrawCursor = false;
 	const float W = io.DisplaySize.x, H = io.DisplaySize.y;
@@ -628,7 +795,8 @@ void DrawAll()
 	if (working) {
 		Crosshair();
 	} else if (!Overlay::GameCursorShown()) {
-		Ui::Cursor();
+		Diary() ? Ui::Cursor(IM_COL32(231, 200, 166, 245)) : Ui::Cursor();
 	}
 	ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+	F = keep;
 }

@@ -100,6 +100,19 @@ namespace Menu
 					UI::EndCombo();
 				}
 			}
+			{
+				const std::string styles[] = { L("Forged"), L("Dear Diary"), L("Skyrim") };
+				if (UI::BeginCombo(L("Interface style").c_str(), styles[std::clamp(v.uiStyle, 0, 2)].c_str())) {
+					for (int k = 0; k < 3; ++k) {
+						if (UI::Selectable(styles[k].c_str(), v.uiStyle == k)) {
+							v.uiStyle = k;
+							g_dirty = true;
+						}
+					}
+					UI::EndCombo();
+				}
+				Hint("How the forge's heat gauge, cards, bars and prompts look. Forged: its own bronze plate. Dear Diary: black pages in thin bronze frames, warm peach text. Skyrim: the game's own smoke-black bands and white type.");
+			}
 			UI::SeparatorText(L("Language").c_str());
 			{
 				const auto file = Lang::File();

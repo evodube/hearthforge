@@ -48,9 +48,10 @@ namespace Smith
 		Quat             LabQ(const hf::Q& q) { return kQA * Quat{ q.w, q.x, q.y, q.z } * kQC; }
 		const hf::M3     kA = hf::M3::Rows({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 });  // the preview's axes to the lab's
 
-		// ---------------------------------------------------------------- the colours (the preview's)
-		constexpr ImU32 kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255), kOk = IM_COL32(159, 211, 138, 255),
-						kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
+		// ---------------------------------------------------------------- the colours: the interface style's (SmithUi.inl's
+		// ApplyStyle sets them each frame; these are the Forged style's, the preview's)
+		ImU32 kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255), kOk = IM_COL32(159, 211, 138, 255),
+			  kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
 		ImU32 ColourOf(const std::string& a_c)
 		{
 			return a_c == "ok" ? kOk : a_c == "bad" ? kBad : a_c == "ember" ? kEmber : a_c == "legend" ? kLegend : a_c == "dim" ? kDimC : kInkC;

@@ -111,6 +111,7 @@ namespace Config
 		put("Play", "Hints", b(v.hints));
 		put("Play", "Rumble", b(v.rumble));
 		put("Play", "ControllerButtons", v.padStyle == 1 ? "PlayStation" : "Xbox");
+		put("Look", "Interface", v.uiStyle == 1 ? "DearDiary" : v.uiStyle == 2 ? "Skyrim" : "Forged");
 		put("Look", "Light", v.light == 1 ? "Day" : v.light == 2 ? "Night" : "Game");
 		put("Look", "Glow", f(v.glow));
 		put("Look", "Zoom", f(v.zoom));
@@ -162,6 +163,10 @@ namespace Config
 		{
 			const auto pad = Str("Play", "ControllerButtons", "Xbox");
 			v.padStyle = _stricmp(pad.c_str(), "PlayStation") == 0 || _stricmp(pad.c_str(), "PS") == 0 ? 1 : 0;
+		}
+		{
+			const auto s = Str("Look", "Interface", "Forged");
+			v.uiStyle = _stricmp(s.c_str(), "DearDiary") == 0 || _stricmp(s.c_str(), "Dear Diary") == 0 ? 1 : _stricmp(s.c_str(), "Skyrim") == 0 ? 2 : 0;
 		}
 		{
 			const auto l = Str("Look", "Light", "Game");
