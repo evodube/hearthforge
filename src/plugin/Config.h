@@ -45,7 +45,7 @@ namespace Config
 		float kinds[kKinds] = { 1.0f, 0.8f, 0.8f, 0.9f, 1.0f, 0.7f };
 		bool  hints = true;
 		int   padStyle = 0;  // the controller's button names: 0 Xbox, 1 PlayStation
-		int   uiStyle = 0;   // the forge's interface: 0 Forged (its own), 1 Dear Diary, 2 Skyrim (the game's own)
+		int   uiStyle = 0;   // the forge's interface: 0 Forged (its own), 1 Dear Diary, 2 Skyrim (the game's own), 3 SkyUI
 		bool  rumble = true;
 		int   light = 0;     // the smithy lit by the game's hour (0), always day (1), always night (2)
 

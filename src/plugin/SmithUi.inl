@@ -27,7 +27,8 @@ enum class Look
 {
 	Forged,
 	Diary,
-	Skyrim
+	Skyrim,
+	SkyUI
 };
 struct Style
 {
@@ -46,7 +47,7 @@ Style g_st;
 
 void ApplyStyle()
 {
-	const int s = std::clamp(Config::Get().uiStyle, 0, 2);
+	const int s = std::clamp(Config::Get().uiStyle, 0, 3);
 	g_st = {};
 	if (s == 1) {  // Dear Diary (uranreactor's Dear Diary Dark Mode, warm text)
 		g_st.look = Look::Diary;
@@ -64,12 +65,30 @@ void ApplyStyle()
 		g_st.rim = IM_COL32(235, 229, 214, 90), g_st.rimLo = IM_COL32(235, 229, 214, 30);
 		g_st.mark = IM_COL32(255, 255, 255, 255), g_st.pip = IM_COL32(241, 238, 232, 255);
 		g_st.caps = true;
+	} else if (s == 3) {  // SkyUI: flat black panels in a thin grey line, white type, grey labels, the chosen one a light bar
+		g_st.look = Look::SkyUI;
+		kInkC = IM_COL32(236, 236, 236, 255), kDimC = IM_COL32(150, 150, 150, 255), kEmber = IM_COL32(255, 255, 255, 255);
+		kOk = IM_COL32(118, 196, 96, 255), kBad = IM_COL32(214, 82, 72, 255), kLegend = IM_COL32(210, 192, 140, 255);
+		g_st.soft = IM_COL32(205, 205, 205, 230), g_st.bright = IM_COL32(255, 255, 255, 255), g_st.info = IM_COL32(140, 184, 224, 255);
+		g_st.rim = IM_COL32(255, 255, 255, 64), g_st.rimLo = IM_COL32(255, 255, 255, 24);
+		g_st.mark = IM_COL32(255, 255, 255, 255), g_st.pip = IM_COL32(236, 236, 236, 255);
+		g_st.caps = true;
 	} else {
 		kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255);
 		kOk = IM_COL32(159, 211, 138, 255), kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
 	}
 }
 bool Diary() { return g_st.look == Look::Diary; }
+bool SkyUi() { return g_st.look == Look::SkyUI; }
+
+// SkyUI's panel: flat near-black, a thin grey line round it, square corners, a darker line along its top
+void FlatPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float a_alpha = 1.0f)
+{
+	const float line = (std::max)(1.0f, S(1));
+	dl->AddRectFilled(a, b, Alpha(IM_COL32(0, 0, 0, 205), a_alpha));
+	dl->AddRect(a, b, Alpha(g_st.rim, a_alpha), 0.0f, 0, line);
+	dl->AddRectFilled(ImVec2(a.x + line, a.y + line), ImVec2(b.x - line, a.y + line + S(2)), Alpha(IM_COL32(255, 255, 255, 14), a_alpha));
+}
 
 // Dear Diary's page: near-black, lighter at the top, a thin bronze frame with a black gap and a faint bronze line inside it,
 // bronze bracket corners with a dark red dot at each bend, a soft shadow under it
@@ -115,6 +134,16 @@ void Band(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b)
 // what the cards and the bottom strip stand on, by the style: the band (Forged, Skyrim), or a framed page (Dear Diary)
 void Surface(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b, bool a_card)
 {
+	if (SkyUi()) {  // a centred panel for a card; for the strip, the full width with a line along its top, as SkyUI's bottom bar
+		if (a_card) {
+			const float w = (std::min)(a_b.x - a_a.x - S(24), S(880)), cx = (a_a.x + a_b.x) * 0.5f;
+			FlatPanel(a_dl, ImVec2(cx - w * 0.5f, a_a.y), ImVec2(cx + w * 0.5f, a_b.y));
+		} else {
+			a_dl->AddRectFilledMultiColor(a_a, a_b, IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 220), IM_COL32(0, 0, 0, 220));
+			a_dl->AddRectFilled(a_a, ImVec2(a_b.x, a_a.y + (std::max)(1.0f, S(1))), g_st.rim);
+		}
+		return;
+	}
 	if (!Diary()) {
 		Band(a_dl, a_a, a_b);
 		return;
@@ -184,7 +213,7 @@ void Bar(ImDrawList* dl, float x, float y, float w, const std::string& a_label, 
 	if (v > 0.002) {
 		dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w * static_cast<float>(Clamp(v)), ty + th), Alpha(fill, a));
 	}
-	dl->AddRect(ImVec2(x - 1, ty - 1), ImVec2(x + w + 1, ty + th + 1), diary ? IM_COL32(74, 54, 38, static_cast<int>(255 * a)) : IM_COL32(255, 255, 255, static_cast<int>((g_st.look == Look::Skyrim ? 40 : 31) * a)));
+	dl->AddRect(ImVec2(x - 1, ty - 1), ImVec2(x + w + 1, ty + th + 1), diary ? IM_COL32(74, 54, 38, static_cast<int>(255 * a)) : IM_COL32(255, 255, 255, static_cast<int>((g_st.look == Look::Skyrim || SkyUi() ? 40 : 31) * a)));
 }
 void Pip(ImDrawList* dl, ImVec2 c, float r, ImU32 col, bool fill, bool dotIn = false)
 {
@@ -281,6 +310,8 @@ void Gauge(float W, float /*H*/)
 	// (Dear Diary: its framed page; Skyrim: the game's own band, its ends fading)
 	if (Diary()) {
 		DiaryPage(dl, a, b);
+	} else if (SkyUi()) {
+		FlatPanel(dl, a, b);
 	} else if (g_st.look == Look::Skyrim) {
 		Band(dl, ImVec2(a.x - S(60), a.y), ImVec2(b.x + S(60), b.y));
 	} else {
@@ -311,8 +342,8 @@ void Gauge(float W, float /*H*/)
 	// the bar: the strip's colours, dark past the needle, in a bronze rim
 	const float bx0 = x0 + padX, bx1 = x0 + w - padX, r = barH * 0.5f;
 	const float nx = bx0 + (bx1 - bx0) * static_cast<float>(Clamp(h.n));
-	GradBar(dl, bx0, y, bx1, barH, r, nx, h.quench);
-	dl->AddRect(ImVec2(bx0, y), ImVec2(bx1, y + barH), g_st.look == Look::Forged ? IM_COL32(201, 164, 107, 115) : g_st.rim, r, 0, line);
+	GradBar(dl, bx0, y, bx1, barH, SkyUi() ? 0.0f : r, nx, h.quench);
+	dl->AddRect(ImVec2(bx0, y), ImVec2(bx1, y + barH), g_st.look == Look::Forged ? IM_COL32(201, 164, 107, 115) : g_st.rim, SkyUi() ? 0.0f : r, 0, line);
 	// the band to work it in: bracketed over and under the bar, and what it's for
 	if (h.z1 > h.z0) {
 		const float zx0 = bx0 + (bx1 - bx0) * static_cast<float>(h.z0), zx1 = bx0 + (bx1 - bx0) * static_cast<float>(h.z1);
@@ -416,7 +447,10 @@ void Keys(float W, float H)
 		}
 		const float kw = (std::max)(S(26), TW(fk, key) + S(14));
 		const float x1 = W - S(18), kx = x1 - kw;
-		if (Diary()) {  // a rounded bronze outline, the key in the warm text
+		if (SkyUi()) {  // SkyUI's key: a filled dark grey cap, white on it
+			dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(52, 52, 52, 235), S(3));
+			dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(255, 255, 255, 40), S(3));
+		} else if (Diary()) {  // a rounded bronze outline, the key in the warm text
 			dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(5, 5, 5, 170), S(5));
 			dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), g_st.rim, S(5));
 		} else {
@@ -496,6 +530,10 @@ bool Button(const char* a_id, const std::string& a_text, float a_x, float a_y, b
 			dl->AddRect(a, b, hov ? IM_COL32(196, 148, 106, 255) : IM_COL32(90, 66, 48, 255), S(3));
 			tc = hov ? g_st.bright : kInkC;
 		}
+	} else if (SkyUi()) {  // flat: a thin grey line, lit under the pointer as SkyUI's chosen row, the main one a little lighter
+		dl->AddRectFilled(a, b, hov ? IM_COL32(255, 255, 255, 40) : a_main ? IM_COL32(255, 255, 255, 16) : IM_COL32(0, 0, 0, 160));
+		dl->AddRect(a, b, hov ? IM_COL32(255, 255, 255, 140) : g_st.rim);
+		tc = hov || a_main ? g_st.bright : kInkC;
 	} else if (g_st.look == Look::Skyrim) {  // the game's: words on the band, the one under the pointer lit, a faint band behind it
 		if (hov) {
 			const ImU32 c0 = IM_COL32(255, 255, 255, 0), c1 = IM_COL32(255, 255, 255, 26);
@@ -556,6 +594,10 @@ void Ornament(ImDrawList* a_dl, float a_cx, float a_y, float a_w)
 		}
 		a_dl->AddQuadFilled(ImVec2(a_cx, a_y - r), ImVec2(a_cx + r, a_y), ImVec2(a_cx, a_y + r), ImVec2(a_cx - r, a_y), IM_COL32(163, 36, 26, 255));
 		a_dl->AddQuad(ImVec2(a_cx, a_y - r), ImVec2(a_cx + r, a_y), ImVec2(a_cx, a_y + r), ImVec2(a_cx - r, a_y), IM_COL32(196, 148, 106, 255), h);
+		return;
+	}
+	if (SkyUi()) {  // a plain grey line, SkyUI's row divider
+		a_dl->AddRectFilled(ImVec2(a_cx - a_w * 0.5f, a_y), ImVec2(a_cx + a_w * 0.5f, a_y + (std::max)(1.0f, g_ui)), IM_COL32(255, 255, 255, 46));
 		return;
 	}
 	if (g_st.look == Look::Skyrim) {  // the game's: a hairline that fades at both ends
@@ -681,7 +723,11 @@ void ResultCard(float W, float H)
 		for (int i = 0; i < 5; ++i) {
 			const float bw = TW(F.g15, names[i]) + S(18), bh = F.g15->FontSize + S(4);
 			const bool  hit = i == qi;
-			if (Diary()) {  // the grade it came out: dark red in a red-bronze edge; the others in a dark well
+			if (SkyUi()) {  // the grade it came out: SkyUI's chosen-row bar; the others plain
+				if (hit) {
+					dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bw, y + bh), IM_COL32(255, 255, 255, static_cast<int>(46 * a)));
+				}
+			} else if (Diary()) {  // the grade it came out: dark red in a red-bronze edge; the others in a dark well
 				if (hit) {
 					dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x + bw, y + bh), Alpha(IM_COL32(122, 24, 16, 255), a), Alpha(IM_COL32(122, 24, 16, 255), a),
 						Alpha(IM_COL32(78, 14, 9, 255), a), Alpha(IM_COL32(78, 14, 9, 255), a));
