@@ -1,0 +1,44 @@
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+D:\a\hearthforge\hearthforge\shader.hlsl(381,14-31): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(381,39-51): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(191,52-65): warning X3571: pow(f, e) will not work for negative f, use abs(f) or conditionally handle negative values if you expect them
+
+D:\a\hearthforge\hearthforge\shader.hlsl(381,14-31): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(381,39-51): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(191,52-65): warning X3571: pow(f, e) will not work for negative f, use abs(f) or conditionally handle negative values if you expect them
+D:\a\hearthforge\hearthforge\shader.hlsl(467,2): warning X4000: use of potentially uninitialized variable (Shade)
+
+compilation object save succeeded; see \\.\NUL
+D:\a\hearthforge\hearthforge\shader.hlsl(381,14-31): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(381,39-51): warning X3556: integer modulus may be much slower, try using uints if possible.
+D:\a\hearthforge\hearthforge\shader.hlsl(793,3): warning X4000: use of potentially uninitialized variable (CapPoint)
+
+compilation object save succeeded; see \\.\NUL
+D:\a\hearthforge\hearthforge\shader.hlsl(793,3): warning X4000: use of potentially uninitialized variable (CapPoint)
+
+compilation object save succeeded; see \\.\NUL
+D:\a\hearthforge\hearthforge\shader.hlsl(793,3): warning X4000: use of potentially uninitialized variable (CapPoint)
+
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+D:\a\hearthforge\hearthforge\shader.hlsl(1154,6-22): warning X3571: pow(f, e) will not work for negative f, use abs(f) or conditionally handle negative values if you expect them
+
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
+compilation object save succeeded; see \\.\NUL
