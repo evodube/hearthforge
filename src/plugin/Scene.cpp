@@ -404,6 +404,37 @@ namespace Scene
 			auto* rt = a_tex ? reinterpret_cast<RE::NiTexture::RendererData*>(a_tex->rendererTexture) : nullptr;
 			return rt ? reinterpret_cast<::ID3D11ShaderResourceView*>(rt->resourceView) : nullptr;
 		}
+		// Whether a texture's file is anywhere the game looks (loose or in an archive). A mesh naming one that isn't there gets
+		// the game's pink "missing" texture; drawn as plain metal instead (and logged once, so the mod at fault can be found)
+		bool TexMissing(const char* a_path, const char* a_shape)
+		{
+			if (!a_path || !*a_path) {
+				return false;
+			}
+			static std::unordered_map<std::string, bool> s_missing;
+			std::string p = a_path;
+			for (auto& c : p) {
+				c = c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			}
+			if (p.rfind("data\\", 0) == 0) {
+				p.erase(0, 5);
+			}
+			if (p.rfind("textures\\", 0) != 0) {
+				p = "textures\\" + p;
+			}
+			auto it = s_missing.find(p);
+			if (it == s_missing.end()) {
+				RE::BSResourceNiBinaryStream st(p);
+				const bool gone = !st.good() || !st.stream;
+				it = s_missing.emplace(p, gone).first;
+				if (gone) {
+					spdlog::warn("Texture {} (on {}) isn't in the game's files: drawn plain instead (a mesh or texture mod is missing a file)", p,
+						a_shape && *a_shape ? a_shape : "a shape");
+				}
+			}
+			return it->second;
+		}
+
 		ID3D11ShaderResourceView* SrvOfPath(const char* a_path)
 		{
 			if (!a_path || !*a_path) {
@@ -2769,9 +2800,15 @@ namespace Scene
 					}
 				}
 				auto* set = mat ? mat->textureSet.get() : nullptr;
+				const char* shapeName = a_geo->name.c_str() ? a_geo->name.c_str() : "";
+				const bool  noDiffuse = set && TexMissing(set->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse), shapeName);
+				const bool  noNormal = set && TexMissing(set->GetTexturePath(RE::BSTextureSet::Texture::kNormal), shapeName);
 				it.diffuse = mat ? SrvOf(mat->diffuseTexture.get()) : efm ? SrvOf(efm->sourceTexture.get()) : nullptr;
 				if (!it.diffuse && set) {
 					it.diffuse = SrvOfPath(set->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse));
+				}
+				if (noDiffuse) {
+					it.diffuse = nullptr;  // (not the game's pink: plain)
 				}
 				if (!it.diffuse && efm && efm->sourceTexturePath.c_str() && *efm->sourceTexturePath.c_str()) {
 					it.diffuse = SrvOfPath(efm->sourceTexturePath.c_str());
@@ -2799,6 +2836,9 @@ namespace Scene
 					it.normal = SrvOf(mat->normalTexture.get());
 					if (!it.normal && set) {
 						it.normal = SrvOfPath(set->GetTexturePath(RE::BSTextureSet::Texture::kNormal));
+					}
+					if (noNormal) {
+						it.normal = nullptr;
 					}
 					if (mat->GetFeature() == RE::BSShaderMaterial::Feature::kEnvironmentMap) {
 						auto* env = static_cast<RE::BSLightingShaderMaterialEnvmap*>(mat);
