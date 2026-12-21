@@ -722,7 +722,7 @@ namespace Smith
 						}();
 						spdlog::info("{}: {} ({:.0f}%)", g_job.name, hf::kQualities[q], g_work->card().overall * 100);
 						for (const auto& [n, v] : g_work->card().rows) {
-							spdlog::info("  {} {:.0f}%", n, v * 100);
+							spdlog::info("  {} {:.0f}%", hf::Say(n, [](const std::string& a_p) { return a_p; }), v * 100);
 						}
 					}
 					break;

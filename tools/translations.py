@@ -23,13 +23,21 @@ for f in sorted(list((root / "src" / "plugin").glob("*.cpp")) + list((root / "sr
     for m in marked.finditer(f.read_text(encoding="utf-8")):
         add(m.group(1))
 # the forging's words: its string literals that read as words (not sound names, colours, keywords or formats)
+sim_h = (root / "src" / "sim" / "Forge.h").read_text(encoding="utf-8")
 sim = (root / "src" / "sim" / "Forge.cpp").read_text(encoding="utf-8")
+sim = re.sub(r"(?m)^\s*#include.*$", "", sim)
 for m in re.finditer(lit, sim):
     s = m.group(1)
-    if re.fullmatch(r"[a-z0-9_]+", s) or re.match(r"(Weap|DLC)", s) or "%" in s or s.startswith("<b>") and False:
+    if re.fullmatch(r"[a-z0-9_]+", s) or re.match(r"(Weap|DLC)", s) or "%" in s or s.startswith(": "):
         continue
     if re.search(r"[A-Z]", s) or " " in s:
         add(s)
+# the metals and the grades, whatever they look like ("steel", "Plain")
+for m in re.finditer(r'\{ "(?:Weap|DLC)\w+", \{ ' + lit, sim):
+    add(m.group(1))
+add(re.search(r"std::string name = " + lit, sim_h).group(1))
+for m in re.finditer(lit, re.search(r"kQualities\[5\] = \{(.*?)\}", sim_h).group(1)):
+    add(m.group(1))
 cfg = (root / "src" / "plugin" / "Config.h").read_text(encoding="utf-8")
 for arr in ("kSoundKindNames",):
     block = re.search(arr + r"\[\]\s*=\s*\{(.*?)\};", cfg, re.S)

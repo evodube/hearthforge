@@ -5,6 +5,12 @@
 // hint and the three bars along the bottom, the keys bottom right, the live mark's ring, the pointer; the cards (Quick or
 // by hand, abandon, the result). Included inside Smith.cpp's anonymous namespace.
 
+// the work's own lines (the hints, the gauge, the verdict's rows), translated: with gaps, the line and what fills it apart
+std::string Said(const std::string& a_s)
+{
+	return hf::Say(a_s, [](const std::string& a_p) { return Tr(a_p); });
+}
+
 float g_cardTop = -1.0f;  // the result card's top (pixels): the blade is shown above it
 
 // what's being forged, for the cards: a blade, or the weapon its head is
@@ -377,7 +383,7 @@ void Gauge(float W, float /*H*/)
 			px += S(14);
 		}
 	}
-	const std::string st = Tr(h.status);
+	const std::string st = Said(h.status);
 	const ImU32       sc = ColourOf(h.subColour);
 	dl->AddText(fs, fs->FontSize, ImVec2(x0 + w - padX - TW(fs, st), cy - fs->FontSize * 0.55f), sc, st.c_str());
 }
@@ -393,7 +399,7 @@ void Panel(float W, float H)
 	const float ph = S(12) + fh->FontSize * 1.5f + S(8) + barH + S(16), y0 = H - ph;
 	Surface(dl, ImVec2(0, y0), ImVec2(W, H), false);
 	if (Config::Get().hints) {
-		RichC(dl, fh, W * 0.5f, y0 + S(12) + (fh->FontSize * 1.5f - fh->FontSize) * 0.5f, kInkC, kEmber, Tr(h.hint));
+		RichC(dl, fh, W * 0.5f, y0 + S(12) + (fh->FontSize * 1.5f - fh->FontSize) * 0.5f, kInkC, kEmber, Said(h.hint));
 	}
 	const float y = y0 + S(12) + fh->FontSize * 1.5f + S(8);
 	float       x = W * 0.5f - (barW * 3 + gap * 2) * 0.5f;
@@ -417,22 +423,22 @@ void Keys(float W, float H)
 	switch (g_work->phase()) {
 	case hf::Phase::Heat:
 		k.push_back({ Tr("Bellows, in deeper"), pad ? std::string(rt) : Tr("Hold") });
-		k.push_back({ Tr(g_work->forQuench() ? "To the trough" : "To the anvil"), pad ? std::string(x) : Tr("Space") });
+		k.push_back({ g_work->forQuench() ? Tr("To the trough") : Tr("To the anvil"), pad ? std::string(x) : Tr("Space") });
 		break;
 	case hf::Phase::Forge:
-		k.push_back({ Tr("Aim"), pad ? std::string(ps ? "Left stick" : "LS") : Tr("Mouse") });
+		k.push_back({ Tr("Aim"), pad ? (ps ? Tr("Left stick") : std::string("LS")) : Tr("Mouse") });
 		k.push_back({ Tr("Strike"), pad ? std::string(rt) : Tr("Click") });
 		k.push_back({ Tr("Back to the fire"), pad ? std::string(x) : Tr("Space") });
 		break;
 	case hf::Phase::Quench:
 		k.push_back({ Tr("Plunge"), pad ? std::string(rt) : Tr("Hold") });
-		k.push_back({ Tr("Keep it moving"), pad ? std::string(ps ? "Left stick \xe2\x86\x95" : "LS \xe2\x86\x95") : Tr("Mouse \xe2\x86\x95") });
+		k.push_back({ Tr("Keep it moving"), pad ? (ps ? Tr("Left stick") : std::string("LS")) + " \xe2\x86\x95" : Tr("Mouse \xe2\x86\x95") });
 		k.push_back({ Tr("Draw it out"), Tr("Let go") });
 		break;
 	default:
 		break;
 	}
-	k.push_back({ Tr("Look"), pad ? (ps ? "L2 + stick" : "LT + stick") : Tr("Right-drag") });
+	k.push_back({ Tr("Look"), pad ? (ps ? Tr("L2 + stick") : Tr("LT + stick")) : Tr("Right-drag") });
 	k.push_back({ Tr("Abandon"), pad ? (ps ? "Circle" : "B") : "Esc" });
 	k.push_back({ Tr("Sound"), pad ? (ps ? "Share" : "View") : "M" });
 	auto*       dl = ImGui::GetForegroundDrawList();
@@ -760,7 +766,7 @@ void ResultCard(float W, float H)
 		const float        cw = (std::min)(S(240), (W * 0.9f - S(30)) * 0.5f), gx = W * 0.5f - (cw * 2 + S(30)) * 0.5f;
 		for (int i = 0; i < rows; ++i) {
 			const ImU32 col = i == 0 ? kLegend : i == 1 ? kOk : i == 2 ? kEmber : i == 4 ? g_st.info : kInkC;
-			Bar(dl, gx + (i % 2) * (cw + S(30)), y + (i / 2) * rowH, cw, Tr(c.rows[i].first), c.rows[i].second * a, col, a);
+			Bar(dl, gx + (i % 2) * (cw + S(30)), y + (i / 2) * rowH, cw, Said(c.rows[i].first), c.rows[i].second * a, col, a);
 		}
 		y += rowH * ((rows + 1) / 2) + S(12) - S(8);
 	}
@@ -782,7 +788,7 @@ void ToastLine(float W, float H)
 	const float a = static_cast<float>(Clamp((1.6 - g_toastT) / 0.35) * Clamp(g_toastT / 0.35));
 	auto*       dl = ImGui::GetForegroundDrawList();
 	ImFont*     f = F.g46 ? F.g46 : F.g34;
-	const std::string t = Upper(Tr(g_toast));
+	const std::string t = Upper(Said(g_toast));
 	const float w = Measure(f, t, 0.06f) - 0.06f * f->FontSize;
 	const ImVec2 at(W * 0.5f - w * 0.5f, H * 0.38f - f->FontSize * 0.5f);
 	for (const float r : { S(11), S(7), S(3.5f) }) {  // the shadow: dark, soft, a little below

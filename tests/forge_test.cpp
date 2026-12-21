@@ -228,7 +228,8 @@ namespace
 			double secs = 0;
 			const Card c = Play(w, good != 0, blows, secs);
 			std::printf("  %s smith: %s, overall %.0f%%, %d blows, %d heats (par %d), %.0f s\n", good ? "good" : "sloppy", kQualities[c.qi], c.overall * 100, blows, w.heats(), w.par(), secs);
-			for (const auto& [n, v] : c.rows) {
+			for (const auto& [line, v] : c.rows) {
+				const std::string n = Say(line, [](const std::string& a_p) { return a_p; });
 				std::printf("      %-36s %3.0f%%\n", n.c_str(), v * 100);
 			}
 			if (good) {

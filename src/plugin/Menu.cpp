@@ -73,7 +73,7 @@ namespace Menu
 			Changed(UI::SliderFloat(L("Interface size").c_str(), &v.uiScale, 0.6f, 1.6f, "%.2f"));
 			Changed(UI::SliderFloat(L("Glow").c_str(), &v.glow, 0.0f, 2.0f, "%.2f"));
 			Hint("How much the hot steel and the fire bloom.");
-			Choice("The smithy's light", v.light, { "The game's hour", "Always day", "Always night" });
+			Choice(N_("The smithy's light"), v.light, { N_("The game's hour"), N_("Always day"), N_("Always night") });
 			Changed(UI::Checkbox(L("Sound").c_str(), &v.sound));
 			auto pctSlider = [](const char* a_label, float& a_v) {
 				float pct = a_v * 100.0f;
@@ -82,7 +82,7 @@ namespace Menu
 					g_dirty = true;
 				}
 			};
-			pctSlider("Master", v.master);
+			pctSlider(N_("Master"), v.master);
 			for (int k = 0; k < Config::kKinds; ++k) {
 				pctSlider(Config::kSoundKindNames[k], v.kinds[k]);
 			}

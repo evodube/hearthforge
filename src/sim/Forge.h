@@ -70,6 +70,53 @@ namespace hf
 	inline constexpr const char* kQualities[5] = { "Crude", "Plain", "Fine", "Superb", "Masterwork" };
 	const char* HeatName(double a_h);
 
+	// A line with gaps, still in English: the line, then what fills it, for whoever shows it to translate each and put them
+	// together (glued together here, "Pass 2 of 3: draw it out..." was a line no translation file could have)
+	inline std::string Gaps(std::string a_line, std::initializer_list<std::string> a_fill)
+	{
+		for (const auto& f : a_fill) {
+			a_line += '\x1f';
+			a_line += f;
+		}
+		return a_line;
+	}
+	// It put together, each part through a_tr (numbers as they are). {} is the next one, {0} {1} by number.
+	template <class Fn>
+	std::string Say(const std::string& a_s, Fn a_tr)
+	{
+		std::vector<std::string> part(1);
+		for (const char c : a_s) {
+			if (c == '\x1f') {
+				part.emplace_back();
+			} else {
+				part.back() += c;
+			}
+		}
+		const std::string t = a_tr(part[0]);
+		if (part.size() == 1) {
+			return t;
+		}
+		std::string out;
+		std::size_t next = 1;
+		for (std::size_t i = 0; i < t.size(); ++i) {
+			std::size_t k = 0, len = 0;
+			if (t.compare(i, 2, "{}") == 0) {
+				k = next++, len = 2;
+			} else if (t[i] == '{' && i + 2 < t.size() && t[i + 1] >= '0' && t[i + 1] <= '9' && t[i + 2] == '}') {
+				k = static_cast<std::size_t>(t[i + 1] - '0') + 1, len = 3;
+			}
+			if (!len) {
+				out += t[i];
+				continue;
+			}
+			if (k < part.size()) {
+				out += part[k].find_first_not_of("0123456789") == std::string::npos ? part[k] : a_tr(part[k]);
+			}
+			i += len - 1;
+		}
+		return out;
+	}
+
 	// ------------------------------------------------------------------ the smithy (the preview's world)
 	inline const V kFire{ -0.15, 1.5, -2.35 };
 	inline const V kAnvilFace{ 1.084, 0.846, -0.26 };  // the middle of its face

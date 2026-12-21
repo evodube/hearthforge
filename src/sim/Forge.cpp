@@ -2294,7 +2294,7 @@ namespace hf
 			m_pass++;
 			m_between = true, m_active = -1, m_returnAt = m_t + 1.2;  // one heat a pass: back to the fire for the next
 			if (m_pass < 3) {
-				Toast("Pass " + std::to_string(m_pass) + " done");
+				Toast(Gaps("Pass {} done", { std::to_string(m_pass) }));
 				Flash("Back to the fire", "ok", 1.2);
 			} else {
 				Toast("Shaped");
@@ -2393,7 +2393,7 @@ namespace hf
 			m_card.earned = qi, qi = m_qMax;
 		}
 		m_card.qi = qi, m_card.overall = ov, m_card.verdict = (m_head ? kVerdictHead : kVerdict)[qi];
-		m_card.rows = { { "Shaped true", shape }, { "Sound steel", steel }, { "True blows", blows }, { "Heats (" + std::to_string(m_heats) + ", par " + std::to_string(m_par) + ")", heats },
+		m_card.rows = { { "Shaped true", shape }, { "Sound steel", steel }, { "True blows", blows }, { Gaps("Heats ({}, par {})", { std::to_string(m_heats), std::to_string(m_par) }), heats },
 			{ "Quenched at cherry, drawn in time", heatK * timing }, { "Straight", straight } };
 		SetPhase(Phase::Result);
 		Sound("create", 0.8);
@@ -2410,7 +2410,7 @@ namespace hf
 		if (m_phase == Phase::Forge && m_returnAt > 0 && m_t >= m_returnAt) {
 			m_returnAt = 0;
 			SetPhase(Phase::Heat);
-			Flash(m_forQuench ? std::string("Bring it to a cherry red for the quench") : "Pass " + std::to_string(m_pass + 1) + ": " + passName(m_pass), "ok", 2.5);
+			Flash(m_forQuench ? std::string("Bring it to a cherry red for the quench") : Gaps("Pass {}: {}", { std::to_string(m_pass + 1), passName(m_pass) }), "ok", 2.5);
 		}
 		if (m_finishAt > 0 && m_t >= m_finishAt) {
 			m_finishAt = 0;
@@ -2476,7 +2476,6 @@ namespace hf
 		for (double x : m_heat) {
 			lo = std::min(lo, x), hi = std::max(hi, x);
 		}
-		char b[256];
 		if (m_phase == Phase::Heat) {
 			h.title = "Heat";
 			h.n = mh, h.s0 = lo, h.s1 = hi;
@@ -2493,13 +2492,8 @@ namespace hf
 			if (m_forQuench) {
 				h.hint = "Bring it up to a <b>cherry red</b> for the quench, no hotter, then take it to the trough. Deeper heats it faster.";
 			} else {
-				std::snprintf(b, sizeof(b), "Pass %d of 3: <b>", m_pass + 1);
-				std::string pn = passName(m_pass);
-				for (auto& c : pn) {
-					c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-				}
-				h.hint = std::string(b) + pn +
-				         "</b>. Hold to work the <b>bellows</b> and push it <b>deeper</b>, let go and it draws back. Bring it to orange or yellow, then take it to the anvil. One heat for the pass.";
+				h.hint = Gaps("Pass {} of 3: <b>{}</b>. Hold to work the <b>bellows</b> and push it <b>deeper</b>, let go and it draws back. Bring it to orange or yellow, then take it to the anvil. One heat for the pass.",
+					{ std::to_string(m_pass + 1), passName(m_pass) });
 			}
 		} else if (m_phase == Phase::Forge) {
 			h.title = "Forge";
