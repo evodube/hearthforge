@@ -45,6 +45,8 @@ namespace Overlay
 	bool GameFocused();       // the game's window in front (not alt-tabbed away)
 	float SecondsSinceDrawn();  // since the lab last drew a frame (counted from its opening)
 	void HideGameCursor(bool a_hide);  // the game's cursor hidden while ours (the preview's ring) works the forge; shown again where ours is
+	void DrawBroke();         // drawing crashed (caught): drawn no more this session
+	bool Broken();            // (then the forge isn't opened: the game's own is kept)
 	bool GameCursorShown();   // the game's own cursor (or a cursor mod's) is up and ours follows it
 	int  SehFilter(EXCEPTION_POINTERS* a_info, const char* a_where);
 	std::string ToUtf8(const std::wstring& a_w);

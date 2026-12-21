@@ -188,6 +188,7 @@ namespace Scene
 		std::string                name;
 	};
 	bool MorphBase(Id a_id, std::vector<MorphPart>& a_out);
+	bool MorphFailed(Id a_id);  // it never will (no mesh, nothing in it to read)
 	struct MorphDraw
 	{
 		std::vector<float>                pos, nrm;  // the lab, a vertex each

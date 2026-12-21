@@ -312,6 +312,10 @@ namespace Smith
 			if (Scene::IsOpen() || g_phase != Phase::Idle) {
 				return;
 			}
+			if (Overlay::Broken()) {
+				spdlog::info("Drawing the smithy crashed earlier: the game's own items until the game's restarted");
+				return;
+			}
 			Job         j;
 			std::string why;
 			if (!Forgeable(a_obj, j, why)) {
@@ -343,7 +347,7 @@ namespace Smith
 		void Fail(const char* a_what)
 		{
 			spdlog::warn("{}: {} - the game's own is kept", g_job.name, a_what);
-			RE::SendHUDMessage::ShowHUDMessage(fmt::format("Hearthforge {}: the game's own {} is kept.", a_what, g_job.name).c_str());
+			RE::SendHUDMessage::ShowHUDMessage(TrF("Hearthforge {}: the game's own {} is kept.", Tr(a_what), g_job.name).c_str());
 			CloseWork();
 		}
 
@@ -352,8 +356,8 @@ namespace Smith
 		{
 			std::vector<Scene::MorphPart> base;
 			if (!Scene::MorphBase(P.item, base)) {
-				if (g_loadT > 6.0) {
-					Fail("couldn't read this item's mesh");
+				if (g_loadT > 6.0 || Scene::MorphFailed(P.item)) {
+					Fail(N_("couldn't read this item's mesh"));
 				}
 				return;
 			}
@@ -388,8 +392,8 @@ namespace Smith
 			if (blunt) {
 				const auto b = he::DetectBlunt(m, g_job.kind, fr, &log);
 				spdlog::info("{}: {}", g_job.name, log);
-				if (b.hy1 - b.hy0 < 0.02) {
-					Fail("found no head on this weapon's mesh");
+				if (!(b.hy1 - b.hy0 >= 0.02)) {  // (or not a number: a mesh with no size)
+					Fail(N_("found no head on this weapon's mesh"));
 					return;
 				}
 				head.family = g_job.kind == K::Mace ? hf::HeadSpec::Family::Mace : hf::HeadSpec::Family::Hammer;
@@ -417,8 +421,8 @@ namespace Smith
 							head.flanges.push_back(std::atan2(f.n[2], f.n[0]));
 						}
 					}
-					if (b.hy1 - b.hy0 < 0.02 || head.flanges.empty() || head.flanges.size() > 2) {
-						Fail("found no bit on this axe's mesh, nor a pick's spikes");
+					if (!(b.hy1 - b.hy0 >= 0.02) || head.flanges.empty() || head.flanges.size() > 2) {
+						Fail(N_("found no bit on this axe's mesh, nor a pick's spikes"));
 						return;
 					}
 					fr = pf;
@@ -428,8 +432,8 @@ namespace Smith
 					for (const auto& e : shape.edges) {
 						head.bits.push_back(e.sign);
 					}
-				} else if (shape.y1 - shape.y0 < 0.05) {
-					Fail("found no blade on this weapon's mesh");
+				} else if (!(shape.y1 - shape.y0 >= 0.05)) {
+					Fail(N_("found no blade on this weapon's mesh"));
 					return;
 				}
 			}
@@ -460,7 +464,7 @@ namespace Smith
 			ok = axe || blunt ? g_work->BuildHead(std::move(parts), head, g_job.metal) : g_work->BuildBlade(std::move(parts), std::min(shape.foot, shape.y0), shape.y1, shape.zc, g_job.metal);  // (from its foot: the whole blade, not just its sharp stretch)
 		
 			if (!ok) {
-				Fail("found nothing to forge on this item's mesh");
+				Fail(N_("found nothing to forge on this item's mesh"));
 				return;
 			}
 			// the best it can come out: one grade above the smith's own rank by their Smithing
@@ -752,7 +756,7 @@ namespace Smith
 			skills->data->xp += add;
 			spdlog::info("Level experience for the work: {:.0f} ({:.0f} of {:.0f})", add, skills->data->xp, skills->data->levelThreshold);
 			if (!could && skills->CanLevelUp()) {
-				RE::SendHUDMessage::ShowHUDMessage("You can level up.");
+				RE::SendHUDMessage::ShowHUDMessage(Tr("You can level up.").c_str());
 			}
 		}
 
@@ -781,9 +785,9 @@ namespace Smith
 				AddLevelExperience(pc, q);
 			}
 			if (!tempered && q != 1 && got == g_job.obj && !Named::EspLoaded()) {
-				RE::SendHUDMessage::ShowHUDMessage("Hearthforge.esp isn't enabled: the game's own item is kept.");
+				RE::SendHUDMessage::ShowHUDMessage(Tr("Hearthforge.esp isn't enabled: the game's own item is kept.").c_str());
 			} else if (q != 1) {
-				RE::SendHUDMessage::ShowHUDMessage(fmt::format("{} added", name).c_str());
+				RE::SendHUDMessage::ShowHUDMessage(TrF("{} added", name).c_str());
 			}
 		}
 
@@ -1036,6 +1040,7 @@ namespace Smith
 		Overlay::RumbleTick();
 		if (paused) {
 			Overlay::TakePresses();
+			Overlay::TakeKeys();  // (typed into the Steam overlay, not the forge: a chat's Enter would answer a card once it closed)
 			return;
 		}
 		g_clock += dt;
@@ -1045,7 +1050,7 @@ namespace Smith
 		}
 		if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc && pc->IsInCombat() && g_phase != Phase::Result) {
 			spdlog::info("In combat: left the forge, the game's own {} is kept", g_job.name);
-			RE::SendHUDMessage::ShowHUDMessage("You're in a fight: the forge's own item is kept.");
+			RE::SendHUDMessage::ShowHUDMessage(Tr("You're in a fight: the forge's own item is kept.").c_str());
 			CloseWork();
 			return;
 		}
@@ -1054,7 +1059,7 @@ namespace Smith
 		if (s_undrawn > 6.0) {
 			s_undrawn = 0.0;
 			spdlog::error("The forge couldn't draw for 6 s: closed, the game's own {} is kept", g_job.name);
-			RE::SendHUDMessage::ShowHUDMessage("Hearthforge couldn't draw the smithy here, so the game's own item was kept. See Hearthforge.log.");
+			RE::SendHUDMessage::ShowHUDMessage(Tr("Hearthforge couldn't draw the smithy here, so the game's own item was kept. See Hearthforge.log.").c_str());
 			CloseWork();
 			return;
 		}

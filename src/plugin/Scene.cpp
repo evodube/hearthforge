@@ -411,28 +411,37 @@ namespace Scene
 			if (!a_path || !*a_path) {
 				return false;
 			}
-			static std::unordered_map<std::string, bool> s_missing;
+			// (asked for every shape, every frame: found by the path as the mesh has it, nothing made)
+			struct Hash
+			{
+				using is_transparent = void;
+				std::size_t operator()(std::string_view a_s) const { return std::hash<std::string_view>{}(a_s); }
+			};
+			static std::unordered_map<std::string, bool, Hash, std::equal_to<>> s_missing;
+			if (const auto it = s_missing.find(std::string_view(a_path)); it != s_missing.end()) {
+				return it->second;
+			}
 			std::string p = a_path;
 			for (auto& c : p) {
 				c = c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 			}
-			if (p.rfind("data\\", 0) == 0) {
-				p.erase(0, 5);
-			}
-			if (p.rfind("textures\\", 0) != 0) {
+			// (from its textures folder on: some meshes keep their maker's whole path, C:\...\Data\textures\...)
+			if (const auto at = p.rfind("\\textures\\"); at != std::string::npos) {
+				p.erase(0, at + 1);
+			} else if (p.rfind("textures\\", 0) != 0) {
 				p = "textures\\" + p;
 			}
-			auto it = s_missing.find(p);
-			if (it == s_missing.end()) {
+			bool gone = false;
+			{
 				RE::BSResourceNiBinaryStream st(p);
-				const bool gone = !st.good() || !st.stream;
-				it = s_missing.emplace(p, gone).first;
+				gone = !st.good() || !st.stream;
 				if (gone) {
 					spdlog::warn("Texture {} (on {}) isn't in the game's files: drawn plain instead (a mesh or texture mod is missing a file)", p,
 						a_shape && *a_shape ? a_shape : "a shape");
 				}
 			}
-			return it->second;
+			s_missing.emplace(a_path, gone);
+			return gone;
 		}
 
 		ID3D11ShaderResourceView* SrvOfPath(const char* a_path)
@@ -1130,6 +1139,7 @@ namespace Scene
 			__try {
 				Overlay::OnMenuDisplay();
 			} __except (Overlay::SehFilter(GetExceptionInformation(), "MenuDisplay")) {
+				Overlay::DrawBroke();  // (once: the next tick closes the forge)
 			}
 		}
 
@@ -1182,7 +1192,7 @@ namespace Scene
 				} __except (Overlay::SehFilter(GetExceptionInformation(), "Tick")) {
 					g_failed = true;
 				}
-				if (g_failed) {
+				if (g_failed || (g_open && Overlay::Broken())) {
 					g_failed = false;
 					Smith::Abort();
 				}
@@ -2340,6 +2350,8 @@ namespace Scene
 			g_props[a_id].morphNow.clear();
 		}
 	}
+
+	bool MorphFailed(Id a_id) { return !Valid(a_id) || !g_props[a_id].node || g_props[a_id].morphState == 3; }
 
 	bool Skin(Id a_id, SkinInfo& a_out)
 	{
