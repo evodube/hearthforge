@@ -48,6 +48,7 @@ namespace Overlay
 		std::atomic<float> g_mx{ 0.0f }, g_my{ 0.0f };
 		// the game's own pointer (vanilla or a cursor mod's) is the one shown: ours follows it while the mouse is in use
 		std::atomic<bool> g_gameCur{ false };
+		std::atomic<bool> g_cursorFaded{ false };  // we faded the game's cursor out (while the forge is worked)
 		float             g_lastGame[2]{ -1.0f, -1.0f };
 		bool              g_drewInMenu = false;
 		ID3D11Texture2D*  g_target = nullptr;  // the interface layer this frame is drawn into, when not the back buffer  // drawn under the game's cursor this frame (from the menu), not at Present
@@ -353,6 +354,35 @@ namespace Overlay
 			}
 			auto m = ui->GetMenu(RE::CursorMenu::MENU_NAME);
 			if (!m || !m->uiMovie || !m->uiMovie->GetVisible() || !ui->IsMenuOpen(RE::CursorMenu::MENU_NAME)) {
+				return false;
+			}
+			// up, but not to be seen (another mod, a controller setup or a cursor left faded hid it): not the one shown, so ours
+			// is drawn and the mouse moves it (unless it's us that faded it, while the forge's ring is the pointer)
+			// (read on the game's own UI thread, a few times a second: the movie isn't ours to read from the drawing thread)
+			static std::atomic<bool>   s_hidden{ false };
+			static std::atomic<double> s_checkedAt{ -1e9 };
+			const double               t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+			if (t - s_checkedAt.load() > 0.25) {
+				s_checkedAt = t;
+				if (auto* task = SKSE::GetTaskInterface()) {
+					task->AddUITask([] {
+						auto* u = RE::UI::GetSingleton();
+						auto  cm = u ? u->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr;
+						if (!cm || !cm->uiMovie || g_cursorFaded.load()) {
+							s_hidden = false;
+							return;
+						}
+						RE::GFxValue alpha, vis;
+						const bool   faint = cm->uiMovie->GetVariable(&alpha, "_root._alpha") && alpha.IsNumber() && alpha.GetNumber() < 10.0;
+						const bool   off = cm->uiMovie->GetVariable(&vis, "_root._visible") && vis.IsBool() && !vis.GetBool();
+						if ((faint || off) && !s_hidden.load()) {
+							spdlog::info("The game's cursor is up but hidden ({}): the forge draws its own", faint ? "see-through" : "turned off");
+						}
+						s_hidden = faint || off;
+					});
+				}
+			}
+			if (s_hidden.load() && !g_cursorFaded.load()) {
 				return false;
 			}
 			const auto& d = mc->GetRuntimeData();
@@ -742,8 +772,12 @@ namespace Overlay
 			if (!a_hide && w > 1.0f && h > 1.0f) {
 				WriteGameCursor(w, h, x, y);
 			}
+			g_cursorFaded = a_hide;
 			if (auto m = ui ? ui->GetMenu(RE::CursorMenu::MENU_NAME) : nullptr; m && m->uiMovie) {
 				m->uiMovie->SetVariable("_root._alpha", RE::GFxValue(a_hide ? 0.0 : 100.0));
+				if (!a_hide) {
+					m->uiMovie->SetVariable("_root._visible", RE::GFxValue(true));
+				}
 				if (!a_hide) {
 					m->uiMovie->SetVisible(true);
 				}
