@@ -710,16 +710,7 @@ namespace Smith
 					g_phaseAt = g_clock;
 					{
 						const int q = g_work->card().qi;
-						g_resultName = q == 1 ? g_job.name : [&] {
-							std::string f = Config::Get().nameFormat;
-							if (const auto at = f.find("{quality}"); at != std::string::npos) {
-								f.replace(at, 9, Tr(hf::kQualities[q]));
-							}
-							if (const auto at = f.find("{name}"); at != std::string::npos) {
-								f.replace(at, 6, g_job.name);
-							}
-							return f;
-						}();
+						g_resultName = q == 1 ? g_job.name : Named::Called(q, g_job.name);
 						spdlog::info("{}: {} ({:.0f}%)", g_job.name, hf::kQualities[q], g_work->card().overall * 100);
 						for (const auto& [n, v] : g_work->card().rows) {
 							spdlog::info("  {} {:.0f}%", hf::Say(n, [](const std::string& a_p) { return a_p; }), v * 100);
@@ -991,6 +982,7 @@ namespace Smith
 								spdlog::warn("The crafting menu closed under the forge: closed it too");
 								CloseWork();
 							}
+							Named::KeepApart();  // (the grindstone sets a weapon's tempering anew)
 						});
 					}
 				}
@@ -1029,6 +1021,7 @@ namespace Smith
 		if (Scene::IsOpen()) {
 			CloseWork();
 		}
+		Named::KeepApart();
 	}
 
 	void Tick(float a_dt)

@@ -2,7 +2,10 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Named.h"
 
+#include "../sim/Forge.h"
+#include "Config.h"
 #include "EspIds.h"
+#include "Lang.h"
 
 namespace Named
 {
@@ -233,7 +236,7 @@ namespace Named
 			return a_plain;
 		}
 		const float extra = static_cast<float>(StatAt(a_plain, a_bonus) - w->attackDamage);  // (the damage the bonus comes to, as the card showed)
-		const float health = 1.0f + (std::max)(extra, 1.0f) / kDamagePerHealth;
+		const float health = hf::GradeHealth(1.0f + (std::max)(extra, 1.0f) / kDamagePerHealth, a_quality);  // (a hair over: never stacked with another grade's)
 		// the game's own size for it, zeroed: built for SE and AE in one DLL, CommonLib leaves the class's members out, so a plain
 		// new gives 0xC bytes where the game's is 0x18 (0x20 from 1.6.629): its lock was then in someone else's memory, and the
 		// game could wait on it for good (frozen once the weapon was made, or equipped)
@@ -243,9 +246,64 @@ namespace Named
 		xl->Add(new RE::ExtraTextDisplayData(a_name.c_str()));
 		pc->RemoveItem(a_plain, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 		pc->AddObjectToContainer(a_plain, xl, 1, nullptr);
-		spdlog::info("Gave {} ({:08X}) tempered to {:.3f}: {:+.0f}%, {} -> {:.0f}", a_name, a_plain->GetFormID(), health, a_bonus, w->attackDamage,
+		spdlog::info("Gave {} ({:08X}) tempered to {:.4f}: {:+.0f}%, {} -> {:.0f}", a_name, a_plain->GetFormID(), health, a_bonus, w->attackDamage,
 			w->attackDamage + (health - 1.0f) * kDamagePerHealth);
 		return a_plain;
+	}
+
+	std::string Called(int a_quality, const std::string& a_name)
+	{
+		std::string f = Config::Get().nameFormat;
+		if (const auto at = f.find("{quality}"); at != std::string::npos) {
+			f.replace(at, 9, Tr(hf::kQualities[std::clamp(a_quality, 0, 4)]));
+		}
+		if (const auto at = f.find("{name}"); at != std::string::npos) {
+			f.replace(at, 6, a_name);
+		}
+		return f;
+	}
+
+	void KeepApart()
+	{
+		auto* pc = RE::PlayerCharacter::GetSingleton();
+		auto* inv = pc ? pc->GetInventoryChanges() : nullptr;
+		if (!inv || !inv->entryList) {
+			return;
+		}
+		int n = 0;
+		for (auto* entry : *inv->entryList) {
+			auto* w = entry && entry->object ? entry->object->As<RE::TESObjectWEAP>() : nullptr;
+			if (!w || !entry->extraLists) {
+				continue;
+			}
+			std::array<std::string, 5> called;  // (made for the first renamed one of this weapon)
+			for (auto* xl : *entry->extraLists) {
+				auto* health = xl ? xl->GetByType<RE::ExtraHealth>() : nullptr;
+				auto* text = health ? xl->GetByType<RE::ExtraTextDisplayData>() : nullptr;
+				if (!text || !text->IsPlayerSet() || !text->displayName.c_str()) {
+					continue;
+				}
+				// its name without the tempering the game puts after it, "(Flawless)"
+				const std::string_view shown = std::string_view(text->displayName.c_str()).substr(0, text->customNameLength);
+				for (int q = 2; q <= 4; ++q) {
+					if (called[q].empty()) {
+						called[q] = Called(q, w->GetName() ? w->GetName() : "");
+					}
+					if (shown != called[q]) {
+						continue;
+					}
+					if (const float h = hf::GradeHealth(health->health, q); h != health->health) {
+						health->health = h;
+						++n;
+					}
+					break;
+				}
+			}
+		}
+		if (n) {
+			inv->changed = true;
+			spdlog::info("{} forged weapon(s) in the pack kept from stacking with others at the same tempering", n);
+		}
 	}
 
 	void Save(SKSE::SerializationInterface* a_intfc)

@@ -70,6 +70,20 @@ namespace hf
 	inline constexpr const char* kQualities[5] = { "Crude", "Plain", "Fine", "Superb", "Masterwork" };
 	const char* HeatName(double a_h);
 
+	// The game stacks two of a weapon when their tempering (health) is the same, whatever they're called: a Masterwork one and
+	// one improved at the grindstone to the same level became two of whichever was in the pack first. So each grade's health
+	// is a hair over the level it stands for (0.015 damage at the most), which keeps every grade, and the game's own, apart.
+	// Given the health it has: the same with its grade's hair (put right again after the grindstone has set it anew). One that
+	// isn't at a level (another mod's wear and tear) is left as it is.
+	inline float GradeHealth(float a_health, int a_grade)
+	{
+		const float level = std::round(a_health * 10.0f) / 10.0f;
+		if (a_grade < 2 || a_grade > 4 || level < 1.05f || std::abs(a_health - level) > 0.0025f) {
+			return a_health;
+		}
+		return level + 0.0005f * static_cast<float>(a_grade - 1);
+	}
+
 	// A line with gaps, still in English: the line, then what fills it, for whoever shows it to translate each and put them
 	// together (glued together here, "Pass 2 of 3: draw it out..." was a line no translation file could have)
 	inline std::string Gaps(std::string a_line, std::initializer_list<std::string> a_fill)

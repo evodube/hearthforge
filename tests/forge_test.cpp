@@ -277,6 +277,30 @@ int main(int argc, char** argv)
 			Run(argv[i], std::move(parts), a[0], a[1], a[2]);
 		}  // (melee weapons only)
 	}
+	{  // every grade's tempering its own, and none the game's own levels, however often it's put right
+		bool apart = true, same = true, near_ = true;
+		for (int lv = 1; lv <= 60; ++lv) {
+			const float        h = 1.0f + lv / 10.0f;
+			std::vector<float> all{ h };
+			for (int q = 2; q <= 4; ++q) {
+				const float g = GradeHealth(h, q);
+				all.push_back(g);
+				near_ = near_ && g > h && (g - h) * 10.0f < 0.016f;
+				for (int q2 = 2; q2 <= 4; ++q2) {
+					same = same && GradeHealth(g, q2) == GradeHealth(h, q2);
+				}
+			}
+			for (std::size_t i = 0; i < all.size(); ++i) {
+				for (std::size_t j = 0; j < i; ++j) {
+					apart = apart && all[i] != all[j];
+				}
+			}
+		}
+		Check(apart, "tempering: grades and the game's own never the same");
+		Check(same, "tempering: put right again gives the same");
+		Check(near_, "tempering: under 0.016 damage over the level");
+		Check(GradeHealth(1.0f, 4) == 1.0f && GradeHealth(1.437f, 4) == 1.437f && GradeHealth(1.4f, 1) == 1.4f, "tempering: untempered, worn and plain ones left alone");
+	}
 	std::printf(g_fail ? "%d FAILED\n" : "all passed\n", g_fail);
 	return g_fail ? 1 : 0;
 }
